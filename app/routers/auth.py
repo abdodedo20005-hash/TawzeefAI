@@ -1,0 +1,47 @@
+import hashlib
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.audit import log_event
+from app.db import get_db
+from app.models import User
+from app.schemas import RegisterIn, TokenOut, UserOut
+from app.security import CurrentUser, create_access_token, hash_password, verify_password
+from app.status import Role
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/login", response_model=TokenOut)
+def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Annotated[Session, Depends(get_db)]):
+    email = form.username.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None or not user.is_active or not verify_password(form.password, user.hashed_password):
+        log_event(db, action="login_failed", entity="auth",
+                  details={"email_sha256": hashlib.sha256(email.encode()).hexdigest()[:16]})
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
+    log_event(db, action="login", entity="auth", actor=user)
+    return TokenOut(access_token=create_access_token(user), user=UserOut.model_validate(user))
+
+
+@router.post("/register", response_model=UserOut, status_code=201)
+def register(body: RegisterIn, db: Annotated[Session, Depends(get_db)]):
+    """Self-registration always creates a *candidate*. Other roles are created by an admin."""
+    email = body.email.lower()
+    if db.scalar(select(User).where(User.email == email)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+    user = User(email=email, full_name=body.full_name, role=Role.candidate.value,
+                hashed_password=hash_password(body.password))
+    db.add(user)
+    db.commit()
+    log_event(db, action="user_registered", entity="user", entity_id=user.id, actor=user)
+    return user
+
+
+@router.get("/me", response_model=UserOut)
+def me(user: CurrentUser):
+    return user

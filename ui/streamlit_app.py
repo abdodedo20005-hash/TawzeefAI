@@ -1,0 +1,100 @@
+"""Streamlit shell: login + role-based navigation. Each owner fills in their own page function."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import streamlit as st  # noqa: E402
+
+from ui.api_client import APIClient, APIError  # noqa: E402
+
+st.set_page_config(page_title="TawzeefAI", page_icon="🧭", layout="wide")
+
+
+def client() -> APIClient:
+    return APIClient(st.session_state.get("token"))
+
+
+# ----------------------------------------------------------------------------- pages (replace the bodies)
+def page_my_applications():  # OWNER A: upload CV, see score + explanation, track status (+ D: book an interview)
+    st.header("My applications")
+    for a in client().get("/applications/mine"):
+        st.write(f"Application #{a['id']} · {a['job_id']} · **{a['status']}**")
+    st.info("TODO (A): CV upload. TODO (D): interview booking.")
+
+
+def page_job_chat():  # OWNER C: candidates ask about jobs (RAG over job descriptions)
+    st.header("Ask about a job")
+    st.info("TODO (C): chat over the job-description collection.")
+
+
+def page_policy_chat():  # OWNER C: employees ask HR policy questions (Arabic / English) with sources
+    st.header("HR policy Q&A")
+    st.info("TODO (C): chat over the handbook collection, show document + page sources.")
+
+
+def page_ranking():  # OWNER B: ranked candidates per job with explanations, compare, approve/reject with reason
+    st.header("Ranking")
+    rows = client().get("/hr/applications")
+    st.dataframe(rows)
+    st.info("TODO (B): ranking with score breakdown + evidence, comparison view, approve/reject (reason required).")
+
+
+def page_dashboard():  # OWNER you (foundation) + D: funnel, time-to-hire, screening volume from status_history
+    st.header("Dashboard")
+    st.info("TODO: pipeline funnel, time-to-hire and screening volume from the database.")
+
+
+def page_audit():
+    st.header("Audit log")
+    st.dataframe(client().get("/hr/audit", limit=200))
+
+
+def page_admin():  # OWNER you + C: upload handbook / jobs, manage users
+    st.header("Admin")
+    st.dataframe(client().get("/admin/users"))
+    st.info("TODO (C): handbook + job-description upload and indexing.")
+
+
+PAGES = {
+    "candidate": {"My applications": page_my_applications, "Ask about a job": page_job_chat},
+    "employee": {"HR policy Q&A": page_policy_chat},
+    "hr": {"Ranking": page_ranking, "Dashboard": page_dashboard, "Audit log": page_audit},
+    "admin": {"Ranking": page_ranking, "Dashboard": page_dashboard, "Audit log": page_audit, "Admin": page_admin},
+}
+
+
+def login_view():
+    st.title("TawzeefAI")
+    st.caption("HR & Recruitment Screening Assistant: the AI recommends, HR decides.")
+    with st.form("login"):
+        email = st.text_input("Email")
+        password = st.text_input("Password", type="password")
+        if st.form_submit_button("Log in"):
+            try:
+                data = APIClient().login(email, password)
+                st.session_state.update(token=data["access_token"], user=data["user"])
+                st.rerun()
+            except APIError as exc:
+                st.error(exc.detail)
+            except Exception:
+                st.error("Cannot reach the API. Is it running?")
+
+
+def main():
+    if "token" not in st.session_state:
+        return login_view()
+    user = st.session_state["user"]
+    pages = PAGES[user["role"]]
+    st.sidebar.write(f"**{user['full_name']}** ({user['role']})")
+    choice = st.sidebar.radio("Navigate", list(pages))
+    if st.sidebar.button("Log out"):
+        st.session_state.clear()
+        st.rerun()
+    try:
+        pages[choice]()
+    except APIError as exc:
+        st.error(f"{exc.status}: {exc.detail}")
+
+
+main()

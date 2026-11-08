@@ -1,0 +1,10 @@
+.env
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.git
+dev.db
+.llm_cache
+data/cvs/files
+data/bias
