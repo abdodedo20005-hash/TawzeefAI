@@ -1,12 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import log_event
+from app.config import settings
+from app.contracts import FileValidationError
 from app.db import get_db
-from app.models import Application, Job, StatusHistory, User
+from app.ingest.service import NotUploadable, ingest_cv
+from app.models import Application, CandidateProfile, Job, StatusHistory, User
 from app.schemas import ApplicationCreate, ApplicationOut
 from app.security import get_accessible_application, require_role
 
@@ -41,3 +45,50 @@ def my_applications(user: Annotated[User, Depends(require_role("candidate"))],
 @router.get("/{application_id}", response_model=ApplicationOut)
 def get_application(app: Annotated[Application, Depends(get_accessible_application)]):
     return app
+
+
+class CVUploadOut(BaseModel):
+    application_id: int
+    status: str
+    parse_status: str
+
+
+@router.post("/{application_id}/cv", response_model=CVUploadOut)
+def upload_cv(application_id: int, file: UploadFile, user: Annotated[User, Depends(require_role("candidate"))],
+              db: Annotated[Session, Depends(get_db)]):
+    """The candidate who owns the application uploads a PDF/DOCX CV; it is validated, parsed and masked."""
+    app = db.get(Application, application_id)
+    if app is None or app.candidate_id != user.id:
+        if app is not None:
+            log_event(db, action="access_denied", entity=f"application:{application_id}", actor=user, details={"reason": "not_owner"})
+        raise HTTPException(404, "Application not found")
+    content = file.file.read(settings.max_upload_mb * 1024 * 1024 + 1)  # never read more than the limit + 1 byte
+    try:
+        profile = ingest_cv(db, app, user, file.filename or "cv", content)
+    except FileValidationError as exc:
+        log_event(db, action="cv_rejected", entity="application", entity_id=app.id, actor=user, details={"code": exc.code})
+        raise HTTPException(422, {"code": exc.code, "message": exc.message}) from exc
+    except NotUploadable as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return CVUploadOut(application_id=app.id, status=app.status, parse_status=profile.parse_status)
+
+
+class ProfileOut(BaseModel):
+    application_id: int
+    parse_status: str
+    flags: list[str]
+    masked: dict | None
+    original: dict | None = None  # only with include_pii=true (HR/admin) and every use is audited
+
+
+@router.get("/{application_id}/profile", response_model=ProfileOut)
+def get_profile(application_id: int, user: Annotated[User, Depends(require_role("hr", "admin"))],
+                db: Annotated[Session, Depends(get_db)], include_pii: bool = False):
+    app = db.get(Application, application_id)
+    profile = db.get(CandidateProfile, application_id)
+    if app is None or profile is None:
+        raise HTTPException(404, "Profile not found")
+    if include_pii:
+        log_event(db, action="pii_viewed", entity="application", entity_id=application_id, actor=user)
+    return ProfileOut(application_id=application_id, parse_status=profile.parse_status, flags=profile.flags or [],
+                      masked=profile.masked_json, original=profile.parsed_json if include_pii else None)

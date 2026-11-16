@@ -7,8 +7,8 @@ API_URL = os.environ.get("API_URL", "http://localhost:8000")
 
 
 class APIError(Exception):
-    def __init__(self, status: int, detail: str):
-        self.status, self.detail = status, detail
+    def __init__(self, status: int, detail):
+        self.status, self.detail = status, detail  # detail is a string, or a dict like {"code": ..., "message": ...}
         super().__init__(f"{status}: {detail}")
 
 
@@ -25,7 +25,7 @@ class APIClient:
                 detail = r.json().get("detail", r.text)
             except ValueError:
                 detail = r.text
-            raise APIError(r.status_code, str(detail))
+            raise APIError(r.status_code, detail)
         return r.json()
 
     def login(self, email: str, password: str) -> dict:

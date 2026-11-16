@@ -26,10 +26,10 @@ def test_file_validation_codes_match_the_invalid_dataset():
         FileValidationError("made_up_code", "x")
 
 
-@pytest.mark.parametrize("fn,args", [(contracts.validate_file, ("a.pdf", b"")), (contracts.parse_cv, ("x",)),
-                                     (contracts.mask_pii, (ParsedCV(),)), (contracts.score_candidate, (MaskedCV(), {})),
-                                     (contracts.answer_policy, ("q",))])
-def test_stubs_are_not_implemented_yet(fn, args):
-    """When an owner implements a function in their package, they replace this stub's call site, not the contract."""
-    with pytest.raises(NotImplementedError):
-        fn(*args)
+@pytest.mark.parametrize("name,params", [
+    ("validate_file", ["filename", "content"]), ("parse_cv", ["text"]), ("mask_pii", ["cv"]),
+    ("score_candidate", ["cv", "job"]), ("answer_policy", ["question", "job_id"])])
+def test_contract_signatures_are_frozen(name, params):
+    """Owners may implement the function, but never change its signature (that needs a reviewed contracts PR)."""
+    import inspect
+    assert list(inspect.signature(getattr(contracts, name)).parameters) == params

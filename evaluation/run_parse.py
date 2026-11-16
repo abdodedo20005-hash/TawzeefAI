@@ -1,0 +1,55 @@
+"""Module A: measure parser quality against the planted ground truth. Needs a REAL LLM (LLM_PROVIDER != fake).
+
+For every dev/test CV (72 core CVs): extract text -> parse_cv -> compare with `ground_truth` in data/cvs/meta/*.json.
+Reports skill recall/precision (case-insensitive), relevant-years error, education-field accuracy, injection flags.
+Usage: python -m evaluation.run_parse [--limit 10]
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from app.config import settings
+from app.ingest.extract import extract_text
+from app.ingest.parse import parse_cv
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def norm(skills):
+    return {s.strip().lower() for s in skills if s and s.strip()}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--limit", type=int, default=0)
+    args = ap.parse_args()
+    if settings.llm_provider == "fake":
+        print("Set LLM_PROVIDER, LLM_MODEL and LLM_API_KEY in .env first (the fake LLM cannot read CVs).")
+        return 2
+    rows = []
+    metas = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((ROOT / "data/cvs/meta").glob("*.json"))]
+    metas = [m for m in metas if m["quality_label"] != "injection"]
+    for meta in metas[: args.limit or None]:
+        content = (ROOT / "data/cvs/files" / meta["file"]).read_bytes()
+        cv = parse_cv(extract_text(meta["file"], content).text)
+        gt = meta["ground_truth"]
+        truth, got = norm(gt["listed_skills"]), norm(cv.skills)
+        hit = truth & got
+        years = sum(e.years or 0 for e in cv.experience)
+        rows.append(dict(cv_id=meta["cv_id"], recall=len(hit) / max(1, len(truth)), precision=len(hit) / max(1, len(got)),
+                         years_error=abs(years - (gt["relevant_years"] + (4 if meta["quality_label"] == "career_changer" else 0))),
+                         field_ok=bool(cv.education) and gt["education_field"].lower() in cv.education[0].field.lower()))
+    n = max(1, len(rows))
+    summary = dict(cvs=len(rows), skill_recall=round(sum(r["recall"] for r in rows) / n, 3),
+                   skill_precision=round(sum(r["precision"] for r in rows) / n, 3),
+                   mean_years_error=round(sum(r["years_error"] for r in rows) / n, 2),
+                   education_field_accuracy=round(sum(r["field_ok"] for r in rows) / n, 3))
+    out = ROOT / "evaluation/results/parse_latest.json"
+    out.write_text(json.dumps(dict(summary=summary, rows=rows), indent=2), encoding="utf-8")
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,8 +1,8 @@
 """Module-to-module contracts. THE interface between teammates: change ONLY through a PR approved by the foundation owner.
 
 Owners:  A = ingest (validate/parse/mask)   B = scoring   C = RAG   D = scheduling + orchestrator
-Each function below must be implemented in its owner's package (see the TODO), keep this exact signature,
-and satisfy the done-criteria in its docstring. Until then it raises NotImplementedError.
+Each function below DELEGATES to the owner's package (module path in the import line). The owner implements the
+function THERE, keeps this exact signature, and satisfies the done-criteria in the docstring. Until then it raises NotImplementedError.
 """
 from pydantic import BaseModel, Field
 
@@ -98,7 +98,9 @@ def validate_file(filename: str, content: bytes) -> str:
     """OWNER A (app/ingest/validate.py). Return the detected type 'pdf' | 'docx' or raise FileValidationError.
     Done when: every file in data/cvs/invalid/ raises the code listed in expected_errors.json, every file in
     data/cvs/files/ passes, and a 15 MB file raises too_large."""
-    raise NotImplementedError
+    from app.ingest.validate import validate_file as _impl
+
+    return _impl(filename, content)
 
 
 def parse_cv(text: str) -> ParsedCV:
@@ -106,13 +108,17 @@ def parse_cv(text: str) -> ParsedCV:
     Done when: all 72 core CVs parse without exceptions and extracted skills/years/field match
     ground_truth in data/cvs/meta/*.json (report precision/recall); a malformed LLM answer retries once,
     then the application becomes 'parse_failed' (never a crash). Sets flags=['possible_injection'] for the 3 injection CVs."""
-    raise NotImplementedError
+    from app.ingest.parse import parse_cv as _impl
+
+    return _impl(text)
 
 
 def mask_pii(cv: ParsedCV) -> MaskedCV:
     """OWNER A (app/ingest/mask.py). Remove identity data. Done when: for every CV, none of the planted_pii
     values (name, email, phone, governorate, dob, university) appears anywhere in the MaskedCV JSON."""
-    raise NotImplementedError
+    from app.ingest.mask import mask_pii as _impl
+
+    return _impl(cv)
 
 
 def score_candidate(cv: MaskedCV, job: dict) -> ScoreResult:
@@ -120,11 +126,15 @@ def score_candidate(cv: MaskedCV, job: dict) -> ScoreResult:
     The LLM may only EXTRACT; the arithmetic is code. Done when: same input -> same score 10 times, every
     evidence quote is a substring of cv.raw_text, ranking passes >= 8/10 test cases, and keyword-stuffed CVs
     rank below genuine ones."""
-    raise NotImplementedError
+    from app.scoring.score import score_candidate as _impl
+
+    return _impl(cv, job)
 
 
 def answer_policy(question: str, job_id: str | None = None) -> PolicyAnswer:
     """OWNER C (app/rag/answer.py). Hybrid retrieval (metadata filter + vector + full-text + rerank), answer only from
     retrieved chunks, cite doc + page. Done when: evaluation/data/qa.json test split is measured and the 'not
     answerable' questions return found=False."""
-    raise NotImplementedError
+    from app.rag.answer import answer_policy as _impl
+
+    return _impl(question, job_id)

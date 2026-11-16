@@ -9,6 +9,7 @@ os.environ["FAKE_EMBEDDINGS"] = "true"
 os.environ["BCRYPT_ROUNDS"] = "4"
 os.environ["SEED_PASSWORD"] = "TestPass123!"
 os.environ["LLM_CACHE_DIR"] = ""
+os.environ["UPLOAD_DIR"] = os.path.join(__import__("tempfile").gettempdir(), "tawzeef_test_uploads")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

@@ -16,11 +16,30 @@ def client() -> APIClient:
 
 
 # ----------------------------------------------------------------------------- pages (replace the bodies)
-def page_my_applications():  # OWNER A: upload CV, see score + explanation, track status (+ D: book an interview)
+def page_my_applications():  # OWNER A: upload CV (done) + score and explanation (B) + interview booking (D)
     st.header("My applications")
+    jobs = client().get("/jobs")
+    titles = {j["job_id"]: j["title"] for j in jobs}
+    mine = {a["job_id"]: a for a in client().get("/applications/mine")}
+    with st.form("apply", clear_on_submit=True):
+        job_id = st.selectbox("Job", list(titles), format_func=lambda j: titles[j])
+        file = st.file_uploader("Your CV (PDF or DOCX, up to 5 MB)", type=["pdf", "docx"])
+        if st.form_submit_button("Submit application"):
+            if file is None:
+                st.warning("Please choose a CV file first.")
+            else:
+                try:
+                    app = mine.get(job_id) or client().post("/applications", json={"job_id": job_id})
+                    res = client().post(f"/applications/{app['id']}/cv", files={"file": (file.name, file.getvalue())})
+                    st.success(f"Application received. Status: {res['status']}")
+                    st.rerun()
+                except APIError as exc:
+                    detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
+                    st.error(detail.get("message", "Something went wrong."))
+    st.subheader("Status of my applications")
     for a in client().get("/applications/mine"):
-        st.write(f"Application #{a['id']} · {a['job_id']} · **{a['status']}**")
-    st.info("TODO (A): CV upload. TODO (D): interview booking.")
+        st.write(f"#{a['id']} - {titles.get(a['job_id'], a['job_id'])} - **{a['status']}**")
+    st.info("TODO (B): score and explanation. TODO (D): interview booking.")
 
 
 def page_job_chat():  # OWNER C: candidates ask about jobs (RAG over job descriptions)
