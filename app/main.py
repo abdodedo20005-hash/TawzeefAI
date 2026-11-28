@@ -4,7 +4,7 @@ from fastapi import FastAPI
 
 from app.config import settings
 from app.db import init_db
-from app.routers import admin, applications, auth, hr
+from app.routers import admin, applications, auth, hr, jobs
 
 
 @asynccontextmanager
@@ -19,6 +19,7 @@ app.include_router(auth.router)
 app.include_router(applications.router)
 app.include_router(hr.router)
 app.include_router(admin.router)
+app.include_router(jobs.router)
 
 
 @app.get("/health", tags=["system"])

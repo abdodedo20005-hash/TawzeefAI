@@ -1,7 +1,9 @@
 # Installed later by the module owners (Checkpoint 2). Not needed for the foundation.
 sentence-transformers      # C + B: real embeddings (set FAKE_EMBEDDINGS=false)
-anthropic                  # LLM_PROVIDER=anthropic   (or: openai)
+anthropic                  # LLM_PROVIDER=anthropic
+openai                     # LLM_PROVIDER=openai, or ANY OpenAI-compatible service such as Gemini (set LLM_BASE_URL)
 pypdf
 python-docx
 pdfplumber                 # A: PDF text extraction; also used by scripts/build_qa.py
 langgraph                  # D: orchestrator (Checkpoint 3)
+reportlab                  # C: builds the handbook PDF

@@ -1,0 +1,26 @@
+# Project state (read at the start of every session; the agent appends to the log)
+
+Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
+
+## Done
+- Checkpoint 0/1: data (18 jobs, 75 CVs, bias set, handbook draft, 50 QA items), foundation (models, JWT/RBAC, audit, status machine,
+  LLM wrapper with free chain, embeddings, contracts, Docker, CI, Streamlit shell).
+- Module A code: validate, extract (hidden text), injection detector, parse, mask, ingest service, upload endpoint, UI upload.
+- Executable specs exist for B, C, D (strict xfail `NOT_YET`): they define the exact work.
+
+## Decisions
+- Stack: FastAPI, PostgreSQL + pgvector (SQLite for everyday local work), Streamlit, LangGraph later.
+- LLM: free only. `LLM_PROVIDERS=groq,gemini` (Groq gpt-oss-120b first, Gemini 3.8 Flash fallback), `fake` for development and CI.
+- Scoring: weights 40/20/15/15/10, evidence-aware credit (config v2). Tune on dev, report on test.
+- Local machine: Windows, no Docker yet: SQLite locally; Postgres checks run in GitHub CI.
+
+## Known gaps / risks
+- Real LLM never measured yet (no keys configured in this session). Parser quality numbers are missing.
+- RAG vector search needs PostgreSQL + pgvector (not available locally without Docker).
+- Official delivery repo and presentation template are not known yet.
+
+## Log (newest last; one line per finished task: date, task id, result)
+- 2026-11-22: Copilot kit added (AGENTS.md, instructions, prompts, roadmap, status command).
+- 2026-11-28: A2/A3 complete: Groq llm-check passed; full parser evaluation reached 0.998 skill recall and precision.
+- 2026-11-28: A4/A5 complete: incomplete_cv is flagged and shown to HR; first-line mask fallback added.
+- 2026-11-28: A6 complete: 75-CV PII mask scan reported 0 leaked CVs and 0 total leaks.

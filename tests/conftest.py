@@ -5,10 +5,12 @@ TEST_DB = os.environ.get("TEST_DATABASE_URL", "")
 os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = TEST_DB or "sqlite://"
 os.environ["LLM_PROVIDER"] = "fake"
+os.environ["LLM_PROVIDERS"] = ""
 os.environ["FAKE_EMBEDDINGS"] = "true"
 os.environ["BCRYPT_ROUNDS"] = "4"
 os.environ["SEED_PASSWORD"] = "TestPass123!"
 os.environ["LLM_CACHE_DIR"] = ""
+os.environ["UPLOAD_DIR"] = os.path.join(__import__("tempfile").gettempdir(), "tawzeef_test_uploads")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
