@@ -6,7 +6,7 @@
 - [x] F3: Streamlit Dashboard page using /hr/metrics (funnel chart, KPIs; label sample data) | ui/streamlit_app.py | page renders for hr/admin
 - [x] F4: evaluation page in the UI reading evaluation/results/*.json | ui/streamlit_app.py | shows ranking, rag, bias, parse results
 - [ ] F5: end-to-end API test of the whole journey (apply -> upload -> score -> HR approve -> book) | tests/test_journey.py | passes on SQLite and Postgres
-- [ ] F6: security review: 401/403/IDOR tests for every router, upload size limit, secrets scan | tests/ | all green
+- [x] F6: security review: 401/403/IDOR tests for every router, upload size limit, secrets scan | tests/ | all green
 
 ## A: ingest (branch feature/ingest) - code done, measurement and polish left
 - [x] A1: validate, extract (hidden text), injection detector, parse, mask, ingest service, upload endpoint, UI upload | app/ingest | 200+ tests green
