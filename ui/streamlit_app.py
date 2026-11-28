@@ -39,6 +39,23 @@ def page_my_applications():  # OWNER A: upload CV (done) + score and explanation
     st.subheader("Status of my applications")
     for a in client().get("/applications/mine"):
         st.write(f"#{a['id']} - {titles.get(a['job_id'], a['job_id'])} - **{a['status']}**")
+        if a["status"] == "shortlisted":
+            slots = client().get("/slots")
+            if slots:
+                slot_id = st.selectbox(f"Interview slot for #{a['id']}",
+                                       [slot["id"] for slot in slots],
+                                       format_func=lambda value: next(
+                                           f"{slot['start_at']} - {slot['end_at']}"
+                                           for slot in slots if slot["id"] == value),
+                                       key=f"slot_{a['id']}")
+                if st.button("Book interview", key=f"book_{a['id']}"):
+                    try:
+                        result = client().post(f"/applications/{a['id']}/book",
+                                               json={"slot_id": slot_id})
+                        st.success(f"Interview booked: {result['start_at']}")
+                        st.rerun()
+                    except APIError as exc:
+                        st.error(exc.detail)
     st.info("TODO (B): score and explanation. TODO (D): interview booking.")
 
 

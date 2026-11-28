@@ -47,6 +47,17 @@ def get_application(app: Annotated[Application, Depends(get_accessible_applicati
     return app
 
 
+@router.get("/{application_id}/status")
+def application_status(application_id: int,
+                       app: Annotated[Application, Depends(get_accessible_application)],
+                       db: Annotated[Session, Depends(get_db)]):
+    history = db.scalars(select(StatusHistory).where(StatusHistory.application_id == application_id)
+                         .order_by(StatusHistory.created_at.asc())).all()
+    return {"application_id": application_id, "status": app.status,
+            "history": [{"status": item.status, "created_at": item.created_at,
+                         "actor_role": item.actor_role, "note": item.note} for item in history]}
+
+
 class CVUploadOut(BaseModel):
     application_id: int
     status: str

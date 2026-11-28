@@ -36,12 +36,12 @@
 - [x] C6: endpoints `POST /policy/ask` (employee) and `POST /jobs/ask` (candidate), UI chat pages, admin upload/reindex | app/routers, ui | RBAC tests
 
 ## D: scheduling and orchestrator (branch feature/scheduling)
-- [ ] D1: `list_free_slots` and atomic `book_slot` (single UPDATE ... WHERE booked_application_id IS NULL) | app/scheduling/slots.py | tests/scheduling pass, remove NOT_YET
-- [ ] D2: EmailSender interface, ConsoleEmailSender, email failure never undoes a booking | app/scheduling | unit tests
-- [ ] D3: endpoints `GET /slots`, `POST /applications/{id}/book` (owner only, status shortlisted) + UI booking | app/routers/scheduling.py, ui | API tests
+- [x] D1: `list_free_slots` and atomic `book_slot` (single UPDATE ... WHERE booked_application_id IS NULL) | app/scheduling/slots.py | tests/scheduling pass, remove NOT_YET
+- [x] D2: EmailSender interface, ConsoleEmailSender, email failure never undoes a booking | app/scheduling | unit tests
+- [x] D3: endpoints `GET /slots`, `POST /applications/{id}/book` (owner only, status shortlisted) + UI booking | app/routers/scheduling.py, ui | API tests
 - [ ] D4: Gmail sender behind the interface (needs the user's Google credentials: ask) | app/scheduling/email.py | manual test with a test account
 - [ ] D5: LangGraph orchestrator in app/agents/graph.py (validate -> parse -> mask -> score -> route -> HR interrupt -> schedule) with a Postgres checkpointer | app/agents | E2E test, no path to `rejected` without HR + reason
-- [ ] D6: status tracker endpoint so a candidate can return and see where they stand | app/routers | tests
+- [x] D6: status tracker endpoint so a candidate can return and see where they stand | app/routers | tests
 
 ## After the freeze (27 Nov): pick at most 3
 - [ ] X1: adverse impact ratio (four-fifths rule) report on the bias set | evaluation/
