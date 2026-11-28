@@ -63,11 +63,18 @@ def _digits(s: str) -> str:
 class _Masker:
     def __init__(self, cv: ParsedCV):
         values: list[str] = []
+        fallback_name = None
+        if not cv.name:
+            first_line = next((line.strip() for line in cv.raw_text.splitlines() if line.strip()), "")
+            if (first_line and len(first_line) <= 40 and not re.search(r"[\d@|:]", first_line)
+                    and not DEGREE_LINE.search(first_line)):
+                fallback_name = first_line
         for v in (cv.name, cv.email, cv.phone, cv.governorate, cv.date_of_birth, cv.marital_status, cv.military_status):
             if v and v.strip():
                 values.append(v.strip())
-        if cv.name:
-            values += [t for t in re.split(r"\s+", cv.name.strip()) if len(t) >= 3]
+        name = cv.name or fallback_name
+        if name:
+            values += [t for t in re.split(r"\s+", name.strip()) if len(t) >= 3]
         values += [e.institution for e in cv.education if e.institution]
         self.values = sorted(set(values), key=len, reverse=True)
         self.phone_digits = _digits(cv.phone) if cv.phone else ""

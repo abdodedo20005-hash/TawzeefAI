@@ -59,6 +59,8 @@ def ingest_cv(db: Session, app: Application, user: User, filename: str, content:
     try:
         extracted = extract_text(filename, content)
         parsed = parse_cv(extracted.text)
+        if not parsed.skills and not parsed.experience:
+            flags.append("incomplete_cv")
         parsed.flags = sorted(set(parsed.flags) | set(extracted.flags) | set(flags))
         masked = mask_pii(parsed)
         profile.parse_status, profile.flags = "parsed", parsed.flags

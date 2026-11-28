@@ -34,6 +34,16 @@ def test_valid_cv_is_parsed_masked_and_status_moves(client, login, db, fake_llm)
     assert pii["email"] in json.dumps(profile.parsed_json)  # the original is kept for HR
 
 
+def test_incomplete_cv_is_flagged_for_hr(client, login, db, fake_llm):
+    meta = load_meta(5)
+    fake_llm.register("CVExtraction", {"skills": [], "experience": [], "education": []})
+    h = login("candidate1")
+    app_id = _apply(client, h)
+    _upload(client, h, app_id, meta["file"], cv_bytes(meta))
+    profile = db.get(CandidateProfile, app_id)
+    assert "incomplete_cv" in profile.flags
+
+
 def test_hr_sees_masked_profile_and_pii_access_is_audited(client, login, db, fake_llm):
     meta = load_meta(5)
     fake_llm.register("CVExtraction", fake_for(meta))
