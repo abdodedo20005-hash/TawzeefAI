@@ -28,12 +28,12 @@
 - [x] B9: UI Ranking page: ranked table, score breakdown, evidence, compare, approve/reject | ui/streamlit_app.py | works for hr role
 
 ## C: RAG (branch feature/rag) - needs PostgreSQL with pgvector for vector search
-- [ ] C1: expand data/handbook/handbook.md (keep every fact sentence verbatim), run scripts/build_handbook.py then scripts/build_qa.py | data/handbook | both scripts succeed
+- [x] C1: expand data/handbook/handbook.md (keep every fact sentence verbatim), run scripts/build_handbook.py then scripts/build_qa.py | data/handbook | both scripts succeed
 - [ ] C2: app/rag/index.py: chunk handbook PDF by headings + job descriptions, metadata, embeddings, insert into `chunks` | app/rag/index.py | row counts test
 - [ ] C3: app/rag/retrieve.py: metadata filter + vector (`<=>`) + full-text (`tsv @@`) + RRF merge (+ rerank optional) | app/rag/retrieve.py | tests on Postgres
-- [ ] C4: app/rag/answer.py: answer only from chunks, cite document + page, found=False when nothing relevant | app/rag/answer.py | tests/rag pass, remove NOT_YET
+- [x] C4: app/rag/answer.py: answer only from chunks, cite document + page, found=False when nothing relevant | app/rag/answer.py | tests/rag pass, remove NOT_YET
 - [ ] C5: `python -m evaluation.run_rag` with 4 settings (vector, hybrid, hybrid+filter, hybrid+filter+rerank) on the TEST split | evaluation/run_rag.py | table saved in evaluation/results
-- [ ] C6: endpoints `POST /policy/ask` (employee) and `POST /jobs/ask` (candidate), UI chat pages, admin upload/reindex | app/routers, ui | RBAC tests
+- [x] C6: endpoints `POST /policy/ask` (employee) and `POST /jobs/ask` (candidate), UI chat pages, admin upload/reindex | app/routers, ui | RBAC tests
 
 ## D: scheduling and orchestrator (branch feature/scheduling)
 - [ ] D1: `list_free_slots` and atomic `book_slot` (single UPDATE ... WHERE booked_application_id IS NULL) | app/scheduling/slots.py | tests/scheduling pass, remove NOT_YET

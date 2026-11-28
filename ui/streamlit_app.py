@@ -44,12 +44,21 @@ def page_my_applications():  # OWNER A: upload CV (done) + score and explanation
 
 def page_job_chat():  # OWNER C: candidates ask about jobs (RAG over job descriptions)
     st.header("Ask about a job")
-    st.info("TODO (C): chat over the job-description collection.")
+    question = st.text_input("Question")
+    job_id = st.text_input("Job ID (optional)")
+    if st.button("Ask") and question.strip():
+        answer = client().post("/jobs/ask", json={"question": question, "job_id": job_id or None})
+        st.write(answer["answer"])
+        st.json(answer["sources"])
 
 
 def page_policy_chat():  # OWNER C: employees ask HR policy questions (Arabic / English) with sources
     st.header("HR policy Q&A")
-    st.info("TODO (C): chat over the handbook collection, show document + page sources.")
+    question = st.text_input("Policy question")
+    if st.button("Ask policy") and question.strip():
+        answer = client().post("/policy/ask", json={"question": question})
+        st.write(answer["answer"])
+        st.json(answer["sources"])
 
 
 def page_ranking():  # OWNER B: ranked candidates per job with explanations, compare, approve/reject with reason
