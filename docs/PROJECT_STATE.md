@@ -22,3 +22,4 @@ Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
 ## Log (newest last; one line per finished task: date, task id, result)
 - 2026-11-22: Copilot kit added (AGENTS.md, instructions, prompts, roadmap, status command).
 - 2026-11-28: foundation: restored live status command, isolated fake LLM tests, and fixed provider fallback/no-key handling.
+- 2026-11-28: F2: added protected HR metrics for status funnel, daily screening volume, and median time-to-hire.

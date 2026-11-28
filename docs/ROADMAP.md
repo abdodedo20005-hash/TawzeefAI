@@ -2,7 +2,7 @@
 
 ## Foundation (branch: anything not listed below)
 - [x] F1: repo, Docker Compose, DB models, JWT/RBAC, audit log, LLM wrapper, contracts, CI | whole repo | CI green
-- [ ] F2: dashboard metrics endpoint `GET /hr/metrics` (funnel by status, screening volume per day, median time-to-hire from status_history) | app/routers/hr.py | test with seeded history
+- [x] F2: dashboard metrics endpoint `GET /hr/metrics` (funnel by status, screening volume per day, median time-to-hire from status_history) | app/routers/hr.py | test with seeded history
 - [ ] F3: Streamlit Dashboard page using /hr/metrics (funnel chart, KPIs; label sample data) | ui/streamlit_app.py | page renders for hr/admin
 - [ ] F4: evaluation page in the UI reading evaluation/results/*.json | ui/streamlit_app.py | shows ranking, rag, bias, parse results
 - [ ] F5: end-to-end API test of the whole journey (apply -> upload -> score -> HR approve -> book) | tests/test_journey.py | passes on SQLite and Postgres
