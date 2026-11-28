@@ -3,7 +3,8 @@
   up            start PostgreSQL (docker compose)        down        stop everything
   seed          create demo users, jobs, interview slots  api         run the API on :8000
   ui            run the Streamlit UI on :8501              test        run pytest
-  data          validate all datasets                      all-up      docker compose up --build (db + api + ui)
+  data          validate all datasets                      llm-check   test your LLM key with one tiny request                      all-up      docker compose up --build (db + api + ui)
+  status        show branch, changes, tests, data and roadmap
 """
 import subprocess
 import sys
@@ -17,10 +18,12 @@ CMDS = {
     "ui": [sys.executable, "-m", "streamlit", "run", "ui/streamlit_app.py"],
     "test": [sys.executable, "-m", "pytest", "-q"],
     "data": [sys.executable, "scripts/validate_data.py"],
+    "llm-check": [sys.executable, "scripts/check_llm.py"],
+    "status": [sys.executable, "scripts/project_status.py"],
 }
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in CMDS:
+    if len(sys.argv) < 2 or sys.argv[1] not in CMDS:
         print(__doc__)
         sys.exit(1)
-    sys.exit(subprocess.call(CMDS[sys.argv[1]]))
+    sys.exit(subprocess.call(CMDS[sys.argv[1]] + sys.argv[2:]))
