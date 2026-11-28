@@ -39,32 +39,88 @@ def page_my_applications():  # OWNER A: upload CV (done) + score and explanation
     st.subheader("Status of my applications")
     for a in client().get("/applications/mine"):
         st.write(f"#{a['id']} - {titles.get(a['job_id'], a['job_id'])} - **{a['status']}**")
+        if a["status"] == "shortlisted":
+            slots = client().get("/slots")
+            if slots:
+                slot_id = st.selectbox(f"Interview slot for #{a['id']}",
+                                       [slot["id"] for slot in slots],
+                                       format_func=lambda value: next(
+                                           f"{slot['start_at']} - {slot['end_at']}"
+                                           for slot in slots if slot["id"] == value),
+                                       key=f"slot_{a['id']}")
+                if st.button("Book interview", key=f"book_{a['id']}"):
+                    try:
+                        result = client().post(f"/applications/{a['id']}/book",
+                                               json={"slot_id": slot_id})
+                        st.success(f"Interview booked: {result['start_at']}")
+                        st.rerun()
+                    except APIError as exc:
+                        st.error(exc.detail)
     st.info("TODO (B): score and explanation. TODO (D): interview booking.")
 
 
 def page_job_chat():  # OWNER C: candidates ask about jobs (RAG over job descriptions)
     st.header("Ask about a job")
-    st.info("TODO (C): chat over the job-description collection.")
+    question = st.text_input("Question")
+    job_id = st.text_input("Job ID (optional)")
+    if st.button("Ask") and question.strip():
+        answer = client().post("/jobs/ask", json={"question": question, "job_id": job_id or None})
+        st.write(answer["answer"])
+        st.json(answer["sources"])
 
 
 def page_policy_chat():  # OWNER C: employees ask HR policy questions (Arabic / English) with sources
     st.header("HR policy Q&A")
-    st.info("TODO (C): chat over the handbook collection, show document + page sources.")
+    question = st.text_input("Policy question")
+    if st.button("Ask policy") and question.strip():
+        answer = client().post("/policy/ask", json={"question": question})
+        st.write(answer["answer"])
+        st.json(answer["sources"])
 
 
 def page_ranking():  # OWNER B: ranked candidates per job with explanations, compare, approve/reject with reason
     st.header("Ranking")
-    rows = client().get("/hr/applications")
-    st.dataframe(rows)
-    for row in rows:
+    jobs = client().get("/jobs")
+    if not jobs:
+        st.info("No jobs are available.")
+        return
+    titles = {job["job_id"]: job["title"] for job in jobs}
+    job_id = st.selectbox("Job", list(titles), format_func=lambda value: titles[value])
+    rows = client().get(f"/hr/jobs/{job_id}/ranking")
+    st.dataframe(rows, use_container_width=True)
+    if not rows:
+        st.info("No scored applications for this job.")
+        return
+
+    options = {row["application_id"]: f"#{row['application_id']} - {row['total']:.1f}" for row in rows}
+    app_id = st.selectbox("Candidate", list(options), format_func=lambda value: options[value])
+    selected = next(row for row in rows if row["application_id"] == app_id)
+    st.subheader("Score breakdown")
+    st.json({"breakdown": selected["breakdown"], "evidence": selected["evidence"], "flags": selected["flags"]})
+
+    if len(rows) > 1:
+        other_id = st.selectbox("Compare with",
+                                [row["application_id"] for row in rows if row["application_id"] != app_id])
+        if st.button("Compare"):
+            st.json(client().get("/hr/applications/compare",
+                                 application_id=app_id, other_application_id=other_id))
+
+    approve_col, reject_col = st.columns(2)
+    if approve_col.button("Approve"):
         try:
-            profile = client().get(f"/applications/{row['id']}/profile")
-            incomplete_flags = [flag for flag in profile.get("flags", []) if flag in ("incomplete_cv", "possible_injection")]
-            if incomplete_flags:
-                st.warning(f"Application #{row['id']}: {', '.join(incomplete_flags)}")
-        except APIError:
-            continue
-    st.info("TODO (B): ranking with score breakdown + evidence, comparison view, approve/reject (reason required).")
+            st.success(client().post(f"/hr/applications/{app_id}/approve"))
+        except APIError as exc:
+            st.error(exc.detail)
+    reason = reject_col.text_input("Rejection reason")
+    if reject_col.button("Reject"):
+        if not reason.strip():
+            st.warning("A written rejection reason is required.")
+        else:
+            try:
+                st.success(client().post(f"/hr/applications/{app_id}/reject",
+                                         json={"reason": reason}))
+            except APIError as exc:
+                st.error(exc.detail)
 
 
 def page_dashboard():  # OWNER you (foundation) + D: funnel, time-to-hire, screening volume from status_history

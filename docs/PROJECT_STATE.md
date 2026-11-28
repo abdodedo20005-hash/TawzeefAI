@@ -24,3 +24,12 @@ Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
 - 2026-11-28: A2/A3 complete: Groq llm-check passed; full parser evaluation reached 0.998 skill recall and precision.
 - 2026-11-28: A4/A5 complete: incomplete_cv is flagged and shown to HR; first-line mask fallback added.
 - 2026-11-28: A6 complete: 75-CV PII mask scan reported 0 leaked CVs and 0 total leaks.
+- 2026-11-28: B1/B2/B3 complete: deterministic alias-aware scoring, five-part rubric, verified evidence, and missing-must-have flags.
+- 2026-11-28: B5 approved ranking cases; DEV passed 6/6, TEST reached 6/10 and remains below the 8/10 target.
+- 2026-11-28: B6 complete: masked and unmasked bias runs produced 0.00 maximum score change for every tested attribute.
+- 2026-11-28: B7/B8/B9 complete: HR scoring/ranking/compare endpoints, approve/reject decisions, and Streamlit ranking UI are implemented and tested.
+- 2026-11-28: C1 complete: handbook PDF and 50-question QA dataset build successfully.
+- 2026-11-28: C4/C6 complete: chunk-grounded answer fallback, policy/job ask endpoints, chat UI, and RBAC tests are implemented.
+- 2026-11-28: D1/D2/D3/D6 complete: atomic slot booking, console email isolation, booking/status API, UI booking, and status history tracker are implemented.
+- 2026-11-28: X1/X2/X3 complete: four-fifth adverse-impact helper, skill-gap report, and fake/repeated-content CV detection with tests.
+- 2026-11-28: F5: SQLite end-to-end journey test passes; Postgres execution remains blocked by unavailable Docker.

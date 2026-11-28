@@ -16,7 +16,23 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def rank_candidates(case: dict) -> list[str]:
     """Return the case's candidate cv_ids ordered best -> worst using the real pipeline."""
-    raise NotImplementedError("OWNER B: implement with parse_cv -> mask_pii -> score_candidate")
+    from app.contracts import mask_pii, parse_cv, score_candidate
+    from app.ingest.extract import extract_text
+    from app.ingest.fake_parser import fake_extraction
+    from app.llm import FakeLLM, set_llm
+
+    set_llm(FakeLLM({"CVExtraction": fake_extraction}))
+    job_id = case["job_id"]
+    job = json.loads((ROOT / "data/jobs" / f"{job_id}.json").read_text(encoding="utf-8"))
+    scored = []
+    for cv_id in case["candidates"]:
+        meta = json.loads((ROOT / "data/cvs/meta" / f"{cv_id}.json").read_text(encoding="utf-8"))
+        path = ROOT / "data/cvs/files" / meta["file"]
+        extracted = extract_text(meta["file"], path.read_bytes())
+        parsed = parse_cv(extracted.text)
+        masked = mask_pii(parsed)
+        scored.append((cv_id, score_candidate(masked, job).total))
+    return [cv_id for cv_id, _ in sorted(scored, key=lambda item: (-item[1], item[0]))]
 
 
 def main() -> None:
