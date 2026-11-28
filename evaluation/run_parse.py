@@ -12,6 +12,7 @@ from pathlib import Path
 from app.config import settings
 from app.ingest.extract import extract_text
 from app.ingest.parse import parse_cv
+from app.llm import RateLimitError
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -24,15 +25,21 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0)
     args = ap.parse_args()
-    if settings.llm_provider == "fake":
-        print("Set LLM_PROVIDER, LLM_MODEL and LLM_API_KEY in .env first (the fake LLM cannot read CVs).")
+    if settings.llm_provider == "fake" and not settings.llm_providers:
+        print("Configure a real LLM in .env first (LLM_PROVIDERS=groq,gemini is free). The fake parser is not a real measurement.")
         return 2
+    if not settings.llm_cache_dir:
+        print("Tip: set LLM_CACHE_DIR=.llm_cache so progress is kept if a free daily quota runs out (run again tomorrow).")
     rows = []
     metas = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((ROOT / "data/cvs/meta").glob("*.json"))]
     metas = [m for m in metas if m["quality_label"] != "injection"]
     for meta in metas[: args.limit or None]:
         content = (ROOT / "data/cvs/files" / meta["file"]).read_bytes()
-        cv = parse_cv(extract_text(meta["file"], content).text)
+        try:
+            cv = parse_cv(extract_text(meta["file"], content).text)
+        except RateLimitError as exc:
+            print(f"Quota exhausted after {len(rows)} CVs ({str(exc)[:120]}). Run the same command again later: cached CVs are free.")
+            break
         gt = meta["ground_truth"]
         truth, got = norm(gt["listed_skills"]), norm(cv.skills)
         hit = truth & got

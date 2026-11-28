@@ -5,7 +5,7 @@
 | Backend / DB / UI | FastAPI, PostgreSQL + pgvector, Streamlit |
 | Orchestration | LangGraph (Checkpoint 3), Postgres checkpointer |
 | Embeddings | BAAI/bge-m3 (1024 dims) for real runs; `FAKE_EMBEDDINGS=true` in tests/CI |
-| LLM provider and model | **TBD: must be decided before Checkpoint 2 modules run on a real model** |
+| LLM provider and model | PROPOSED (confirm): FREE only. `LLM_PROVIDERS=groq,gemini`: Groq `openai/gpt-oss-120b` (or `qwen/qwen3.8-27b`) first, then Google `gemini-3.8-flash`; automatic fail-over, `LLM_CACHE_DIR` keeps progress across daily quotas; `fake` for everyday development and CI. Synthetic data only (the free tiers of some providers may train on prompts). A paid provider stays optional |
 | Jobs | 18 in the catalog: 6 `core` (CVs + ranking cases), 12 `catalog` (retrieval / job-QA only) |
 | Scoring | weights 40/20/15/15/10, evidence-aware skill credit (config v2), shortlist threshold tuned on DEV only |
 | Ranking case passes | top-1 correct AND Spearman >= 0.8 (see `evaluation/metrics.py`); target 8 of 10 TEST cases |
