@@ -16,6 +16,8 @@ from app.ingest.extract import extract_text
 from app.ingest.mask import mask_pii
 from app.ingest.parse import parse_cv
 from app.ingest.validate import validate_file
+from app.ingest.fake_detector import detect_fake_cv
+from app.ingest.fake_detector import detect_fake_cv
 from app.llm import LLMError
 from app.models import Application, CandidateProfile, StatusHistory, User
 from app.status import can_transition
@@ -61,7 +63,8 @@ def ingest_cv(db: Session, app: Application, user: User, filename: str, content:
         parsed = parse_cv(extracted.text)
         if not parsed.skills and not parsed.experience:
             flags.append("incomplete_cv")
-        parsed.flags = sorted(set(parsed.flags) | set(extracted.flags) | set(flags))
+        parsed.flags = sorted(set(parsed.flags) | set(extracted.flags) | set(flags)
+                              | set(detect_fake_cv(extracted.text, parsed)))
         masked = mask_pii(parsed)
         profile.parse_status, profile.flags = "parsed", parsed.flags
         profile.parsed_json, profile.masked_json = parsed.model_dump(mode="json"), masked.model_dump(mode="json")

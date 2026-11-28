@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     llm_fallback_model: str = ""
     llm_fallback_api_key: str = ""
     llm_fallback_base_url: str = ""
+    gmail_user: str = ""
+    gmail_app_password: str = ""
+    gmail_smtp_host: str = "smtp.gmail.com"
+    gmail_smtp_port: int = 587
 
     # Embeddings
     embedding_model: str = "BAAI/bge-m3"

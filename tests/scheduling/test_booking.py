@@ -3,7 +3,8 @@ import pytest
 
 from app.models import Application, User
 from app.scheduling.slots import SlotUnavailable, book_slot, list_free_slots
-from app.scheduling.email import ConsoleEmailSender, EmailSender
+from app.scheduling.email import ConsoleEmailSender, EmailSender, GmailEmailSender
+import app.scheduling.email as email_module
 from sqlalchemy import select
 
 def _two_applications(db):
@@ -68,3 +69,27 @@ def test_email_failure_does_not_undo_booking(db):
 
     booked = book_slot(db, application.id, slot.id, FailingEmail())
     assert booked.booked_application_id == application.id
+
+
+def test_gmail_sender_uses_smtp(monkeypatch):
+    monkeypatch.setattr(email_module.settings, "gmail_user", "test@example.com")
+    monkeypatch.setattr(email_module.settings, "gmail_app_password", "test-password")
+    calls = {}
+
+    class SMTP:
+        def __init__(self, *args, **kwargs):
+            calls["host"] = args
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def starttls(self):
+            calls["starttls"] = True
+        def login(self, user, password):
+            calls["login"] = (user, password)
+        def send_message(self, message):
+            calls["recipient"] = message["To"]
+
+    monkeypatch.setattr(email_module.smtplib, "SMTP", SMTP)
+    GmailEmailSender().send_booking("candidate@example.com", "2026-12-01T10:00", "2026-12-01T11:00")
+    assert calls["starttls"] and calls["recipient"] == "candidate@example.com"

@@ -31,3 +31,4 @@ Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
 - 2026-11-28: C1 complete: handbook PDF and 50-question QA dataset build successfully.
 - 2026-11-28: C4/C6 complete: chunk-grounded answer fallback, policy/job ask endpoints, chat UI, and RBAC tests are implemented.
 - 2026-11-28: D1/D2/D3/D6 complete: atomic slot booking, console email isolation, booking/status API, UI booking, and status history tracker are implemented.
+- 2026-11-28: X1/X2/X3 complete: four-fifth adverse-impact helper, skill-gap report, and fake/repeated-content CV detection with tests.

@@ -44,7 +44,7 @@
 - [x] D6: status tracker endpoint so a candidate can return and see where they stand | app/routers | tests
 
 ## After the freeze (27 Nov): pick at most 3
-- [ ] X1: adverse impact ratio (four-fifths rule) report on the bias set | evaluation/
-- [ ] X2: skill-gap report and tailored interview questions per candidate | app/scoring
-- [ ] X3: stronger duplicate/fake CV detection | app/ingest
+- [x] X1: adverse impact ratio (four-fifths rule) report on the bias set | evaluation/
+- [x] X2: skill-gap report and tailored interview questions per candidate | app/scoring
+- [x] X3: stronger duplicate/fake CV detection | app/ingest
 - [ ] X4: cost and latency per CV in the evaluation page | evaluation/, ui
