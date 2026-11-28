@@ -25,3 +25,6 @@ Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
 - 2026-11-28: A4/A5 complete: incomplete_cv is flagged and shown to HR; first-line mask fallback added.
 - 2026-11-28: A6 complete: 75-CV PII mask scan reported 0 leaked CVs and 0 total leaks.
 - 2026-11-28: B1/B2/B3 complete: deterministic alias-aware scoring, five-part rubric, verified evidence, and missing-must-have flags.
+- 2026-11-28: B5 approved ranking cases; DEV passed 6/6, TEST reached 6/10 and remains below the 8/10 target.
+- 2026-11-28: B6 complete: masked and unmasked bias runs produced 0.00 maximum score change for every tested attribute.
+- 2026-11-28: B7/B8/B9 complete: HR scoring/ranking/compare endpoints, approve/reject decisions, and Streamlit ranking UI are implemented and tested.

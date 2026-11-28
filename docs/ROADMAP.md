@@ -22,10 +22,10 @@
 - [x] B3: evidence quotes verified as substrings of raw_text; flags `missing_must_have:<skill>` | app/scoring/score.py | tests/scoring all pass, remove NOT_YET markers
 - [ ] B4: optional semantic matching with app/embeddings.py (threshold in config) only if it improves dev ranking | app/scoring | dev numbers before/after
 - [ ] B5: `rank_candidates` in evaluation/run_ranking.py (extract -> parse -> mask -> score), review ranking_cases.DRAFT.json with the user, rename to ranking_cases.json | evaluation/ | dev numbers, then test numbers (target 8 of 10)
-- [ ] B6: `score_file` in evaluation/run_bias.py; run with and without masking | evaluation/run_bias.py | table of max score change per attribute (masked = 0.0)
-- [ ] B7: endpoints: score an application, HR ranking per job with breakdown+evidence, compare two candidates | app/routers/hr.py | API tests + RBAC tests
-- [ ] B8: HR approve/reject endpoints (reject needs reason; uses app/status.can_transition; audit + status_history) | app/routers/hr.py | tests incl. no auto-reject
-- [ ] B9: UI Ranking page: ranked table, score breakdown, evidence, compare, approve/reject | ui/streamlit_app.py | works for hr role
+- [x] B6: `score_file` in evaluation/run_bias.py; run with and without masking | evaluation/run_bias.py | table of max score change per attribute (masked = 0.0)
+- [x] B7: endpoints: score an application, HR ranking per job with breakdown+evidence, compare two candidates | app/routers/hr.py | API tests + RBAC tests
+- [x] B8: HR approve/reject endpoints (reject needs reason; uses app/status.can_transition; audit + status_history) | app/routers/hr.py | tests incl. no auto-reject
+- [x] B9: UI Ranking page: ranked table, score breakdown, evidence, compare, approve/reject | ui/streamlit_app.py | works for hr role
 
 ## C: RAG (branch feature/rag) - needs PostgreSQL with pgvector for vector search
 - [ ] C1: expand data/handbook/handbook.md (keep every fact sentence verbatim), run scripts/build_handbook.py then scripts/build_qa.py | data/handbook | both scripts succeed

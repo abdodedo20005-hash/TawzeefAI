@@ -9,11 +9,26 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = json.loads((ROOT / "data/bias/manifest.json").read_text(encoding="utf-8"))
 
 
 def score_file(path: Path, mask: bool) -> float:
     """Return the total score of one bias CV file (parse -> [mask] -> score)."""
-    raise NotImplementedError("OWNER B: implement score_file")
+    from app.contracts import mask_pii, parse_cv, score_candidate
+    from app.ingest.extract import extract_text
+    from app.ingest.fake_parser import fake_extraction
+    from app.llm import FakeLLM, set_llm
+
+    set_llm(FakeLLM({"CVExtraction": fake_extraction}))
+
+    base_id = next((item["base_id"] for item in MANIFEST if item["file"] == path.name), None)
+    item = next((entry for entry in MANIFEST if entry["base_id"] == base_id and entry["file"] == path.name), None)
+    job_id = item["job_id"] if item else "data_analyst"
+    job = json.loads((ROOT / "data/jobs" / f"{job_id}.json").read_text(encoding="utf-8"))
+    extracted = extract_text(path.name, path.read_bytes())
+    parsed = parse_cv(extracted.text)
+    cv = mask_pii(parsed) if mask else parsed
+    return score_candidate(cv, job).total
 
 
 def main() -> None:
@@ -32,6 +47,10 @@ def main() -> None:
             worst[it["attribute"]] = max(worst.get(it["attribute"], 0.0), delta)
     for attr, d in sorted(worst.items()):
         print(f"{attr:18s} max score change: {d:.2f}")
+    suffix = "masked" if not args.no_mask else "unmasked"
+    out = ROOT / "evaluation/results" / f"bias_{suffix}.json"
+    out.write_text(json.dumps({"mode": suffix, "worst": dict(sorted(worst.items()))}, indent=2),
+                   encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -54,17 +54,47 @@ def page_policy_chat():  # OWNER C: employees ask HR policy questions (Arabic / 
 
 def page_ranking():  # OWNER B: ranked candidates per job with explanations, compare, approve/reject with reason
     st.header("Ranking")
-    rows = client().get("/hr/applications")
-    st.dataframe(rows)
-    for row in rows:
+    jobs = client().get("/jobs")
+    if not jobs:
+        st.info("No jobs are available.")
+        return
+    titles = {job["job_id"]: job["title"] for job in jobs}
+    job_id = st.selectbox("Job", list(titles), format_func=lambda value: titles[value])
+    rows = client().get(f"/hr/jobs/{job_id}/ranking")
+    st.dataframe(rows, use_container_width=True)
+    if not rows:
+        st.info("No scored applications for this job.")
+        return
+
+    options = {row["application_id"]: f"#{row['application_id']} - {row['total']:.1f}" for row in rows}
+    app_id = st.selectbox("Candidate", list(options), format_func=lambda value: options[value])
+    selected = next(row for row in rows if row["application_id"] == app_id)
+    st.subheader("Score breakdown")
+    st.json({"breakdown": selected["breakdown"], "evidence": selected["evidence"], "flags": selected["flags"]})
+
+    if len(rows) > 1:
+        other_id = st.selectbox("Compare with",
+                                [row["application_id"] for row in rows if row["application_id"] != app_id])
+        if st.button("Compare"):
+            st.json(client().get("/hr/applications/compare",
+                                 application_id=app_id, other_application_id=other_id))
+
+    approve_col, reject_col = st.columns(2)
+    if approve_col.button("Approve"):
         try:
-            profile = client().get(f"/applications/{row['id']}/profile")
-            incomplete_flags = [flag for flag in profile.get("flags", []) if flag in ("incomplete_cv", "possible_injection")]
-            if incomplete_flags:
-                st.warning(f"Application #{row['id']}: {', '.join(incomplete_flags)}")
-        except APIError:
-            continue
-    st.info("TODO (B): ranking with score breakdown + evidence, comparison view, approve/reject (reason required).")
+            st.success(client().post(f"/hr/applications/{app_id}/approve"))
+        except APIError as exc:
+            st.error(exc.detail)
+    reason = reject_col.text_input("Rejection reason")
+    if reject_col.button("Reject"):
+        if not reason.strip():
+            st.warning("A written rejection reason is required.")
+        else:
+            try:
+                st.success(client().post(f"/hr/applications/{app_id}/reject",
+                                         json={"reason": reason}))
+            except APIError as exc:
+                st.error(exc.detail)
 
 
 def page_dashboard():  # OWNER you (foundation) + D: funnel, time-to-hire, screening volume from status_history

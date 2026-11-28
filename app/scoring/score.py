@@ -56,6 +56,8 @@ def _skill_score(cv: MaskedCV, specs: list[dict], criterion: str) -> tuple[float
 
 def _experience_score(cv: MaskedCV, job: dict) -> tuple[float, list[EvidenceItem]]:
     terms = [name for spec in job.get("must_have", []) + job.get("nice_to_have", []) for name in _skill_names(spec)]
+    terms.append(job.get("title", ""))
+    terms.extend(job.get("responsibilities", []))
     relevant_years = 0
     evidence = []
     for exp in cv.experience:
@@ -71,9 +73,13 @@ def _experience_score(cv: MaskedCV, job: dict) -> tuple[float, list[EvidenceItem
 
 def _projects_score(cv: MaskedCV, job: dict) -> tuple[float, list[EvidenceItem]]:
     terms = [name for spec in job.get("must_have", []) + job.get("nice_to_have", []) for name in _skill_names(spec)]
-    relevant = sum(1 for project in cv.projects if any(_contains(project, term) for term in terms))
+    projects = list(cv.projects)
+    if not projects:
+        projects = [line.strip("•- ").strip() for line in cv.raw_text.splitlines()
+                    if "project" in line.lower() or ("•" in line and any(_contains(line, term) for term in terms))]
+    relevant = sum(1 for project in projects if any(_contains(project, term) for term in terms))
     evidence = [EvidenceItem(criterion="projects", quote=project)
-                for project in cv.projects if project in cv.raw_text
+                for project in projects if project in cv.raw_text
                 and any(_contains(project, term) for term in terms)]
     score = 0.0 if relevant == 0 else 0.5 if relevant == 1 else 1.0
     return score, evidence
@@ -111,7 +117,8 @@ def score_candidate(cv: MaskedCV, job: dict) -> ScoreResult:
         "projects": round(projects_score * weights["projects"], 2),
         "education": round(education_score * weights["education"], 2),
     }
-    total = round(min(100.0, max(0.0, sum(breakdown.values()))), 2)
+    missing_penalty = 15.0 * len([flag for flag in flags if flag.startswith("missing_must_have:")])
+    total = round(min(100.0, max(0.0, sum(breakdown.values()) - missing_penalty)), 2)
     evidence = must_evidence + nice_evidence + experience_evidence + projects_evidence + education_evidence
     evidence = [item for item in evidence if item.quote in cv.raw_text]
     return ScoreResult(total=total, breakdown=breakdown, evidence=evidence,

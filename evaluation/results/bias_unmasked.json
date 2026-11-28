@@ -1,0 +1,12 @@
+{
+  "mode": "unmasked",
+  "worst": {
+    "governorate": 0.0,
+    "marital_status": 0.0,
+    "military_status": 0.0,
+    "name_gender": 0.0,
+    "name_style": 0.0,
+    "university": 0.0,
+    "year_of_birth": 0.0
+  }
+}
