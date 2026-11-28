@@ -10,11 +10,11 @@
 
 ## A: ingest (branch feature/ingest) - code done, measurement and polish left
 - [x] A1: validate, extract (hidden text), injection detector, parse, mask, ingest service, upload endpoint, UI upload | app/ingest | 200+ tests green
-- [x] A2: configure the free LLM chain, run `python manage.py llm-check`, then `python -m evaluation.run_parse --limit 10` and the full run | .env (never read it) | numbers saved in evaluation/results/parse_latest.json (needs the user's keys: ask)
-- [x] A3: tune SYSTEM_PROMPT in app/ingest/parse.py on dev CVs until skill recall >= 0.85 | app/ingest/parse.py | recall/precision reported
-- [x] A4: flag `incomplete_cv` (no skills and no experience parsed) and show it to HR | app/ingest/service.py | unit test
-- [x] A5: mask fallback: if the parser returns no name, treat a short first line without digits as a name | app/ingest/mask.py | test with a parse that lacks the name
-- [x] A6: `evaluation/run_mask_leak.py`: real parse + mask over the 72 CVs, report leaked planted PII (target 0) | evaluation/ | result file written
+- [ ] A2: configure the free LLM chain, run `python manage.py llm-check`, then `python -m evaluation.run_parse --limit 10` and the full run | .env (never read it) | numbers saved in evaluation/results/parse_latest.json (needs the user's keys: ask)
+- [ ] A3: tune SYSTEM_PROMPT in app/ingest/parse.py on dev CVs until skill recall >= 0.85 | app/ingest/parse.py | recall/precision reported
+- [ ] A4: flag `incomplete_cv` (no skills and no experience parsed) and show it to HR | app/ingest/service.py | unit test
+- [ ] A5: mask fallback: if the parser returns no name, treat a short first line without digits as a name | app/ingest/mask.py | test with a parse that lacks the name
+- [ ] A6: `evaluation/run_mask_leak.py`: real parse + mask over the 72 CVs, report leaked planted PII (target 0) | evaluation/ | result file written
 
 ## B: scoring (branch feature/scoring)
 - [ ] B1: skill matching by name/alias in text, credit rule 1.0 evidence / 0.5 listed only / 0 absent | app/scoring/score.py | tests/scoring skill tests

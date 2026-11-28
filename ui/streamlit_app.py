@@ -56,14 +56,6 @@ def page_ranking():  # OWNER B: ranked candidates per job with explanations, com
     st.header("Ranking")
     rows = client().get("/hr/applications")
     st.dataframe(rows)
-    for row in rows:
-        try:
-            profile = client().get(f"/applications/{row['id']}/profile")
-            incomplete_flags = [flag for flag in profile.get("flags", []) if flag in ("incomplete_cv", "possible_injection")]
-            if incomplete_flags:
-                st.warning(f"Application #{row['id']}: {', '.join(incomplete_flags)}")
-        except APIError:
-            continue
     st.info("TODO (B): ranking with score breakdown + evidence, comparison view, approve/reject (reason required).")
 
 

@@ -26,8 +26,7 @@ def check(client: LLMClient, label: str) -> bool:
         print(f"[FAIL] {label}: {exc}")
         return False
     good = out.ok and out.sum == 42
-    arabic_hello = ascii(out.arabic_hello)
-    print(f"[{'OK' if good else 'WARN'}] {label}: model={client.model} secs={time.time() - t0:.1f} arabic={arabic_hello} sum={out.sum}")
+    print(f"[{'OK' if good else 'WARN'}] {label}: model={client.model} secs={time.time() - t0:.1f} arabic={out.arabic_hello!r} sum={out.sum}")
     return good
 
 

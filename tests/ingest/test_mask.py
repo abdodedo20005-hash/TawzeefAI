@@ -30,9 +30,3 @@ def test_no_planted_pii_survives(n):
 def test_skills_are_kept():
     cv, _ = _parsed_from_meta(1)
     assert set(mask_pii(cv).skills) == set(cv.skills)
-
-
-def test_name_fallback_from_first_line_when_parser_omits_name():
-    cv = ParsedCV(name=None, raw_text="Ali Nasser\nData Analyst | 2022")
-    masked = mask_pii(cv)
-    assert "ali nasser" not in masked.raw_text.lower()

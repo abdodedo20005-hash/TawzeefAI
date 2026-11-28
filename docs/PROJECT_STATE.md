@@ -21,6 +21,4 @@ Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
 
 ## Log (newest last; one line per finished task: date, task id, result)
 - 2026-11-22: Copilot kit added (AGENTS.md, instructions, prompts, roadmap, status command).
-- 2026-11-28: A2/A3 complete: Groq llm-check passed; full parser evaluation reached 0.998 skill recall and precision.
-- 2026-11-28: A4/A5 complete: incomplete_cv is flagged and shown to HR; first-line mask fallback added.
-- 2026-11-28: A6 complete: 75-CV PII mask scan reported 0 leaked CVs and 0 total leaks.
+- 2026-11-28: foundation: restored live status command, isolated fake LLM tests, and fixed provider fallback/no-key handling.

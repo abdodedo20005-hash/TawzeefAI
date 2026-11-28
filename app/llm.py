@@ -313,26 +313,23 @@ def get_llm() -> LLMClient:
     global _client
     if _client is None:
         names = [n.strip().lower() for n in settings.llm_providers.split(",") if n.strip()]
-        has_configured_preset = any(
-            getattr(settings, PRESETS[name][1]) and getattr(settings, PRESETS[name][2])
-            for name in names
-            if name in PRESETS
-        )
-        if names and not (settings.llm_provider == "fake" and settings.llm_fallback_provider == "fake"):
+        preset_keys = {"groq": settings.groq_api_key, "gemini": settings.gemini_api_key,
+                       "openrouter": settings.openrouter_api_key}
+        configured_names = [name for name in names if preset_keys.get(name)]
+        if configured_names:
             clients, problems = [], []
-            for n in names:
+            for n in configured_names:
                 try:
                     clients.append(build_preset(n))
                 except LLMError as exc:
                     problems.append(str(exc))
                     log.warning("skipping provider %s: %s", n, exc)
             if not clients:
-                if settings.llm_provider == "fake" and has_configured_preset:
-                    _client = build_client("fake")
-                    return _client
                 raise LLMError("no usable provider in LLM_PROVIDERS: " + "; ".join(problems))
             _client = clients[0] if len(clients) == 1 else FallbackLLM(*clients)
             return _client
+        if names:
+            raise LLMError("no usable provider in LLM_PROVIDERS: no configured API keys")
         primary = build_client(settings.llm_provider, settings.llm_model, settings.llm_api_key, settings.llm_base_url)
         if settings.llm_fallback_provider:
             fallback = build_client(settings.llm_fallback_provider, settings.llm_fallback_model,

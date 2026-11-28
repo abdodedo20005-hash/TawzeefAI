@@ -19,8 +19,9 @@ TASK = re.compile(r"^- \[(?P<done>[ xX])\] (?P<id>[A-Z]+\d+): (?P<text>.*)$")
 
 def run(cmd: list[str], timeout: int = 600) -> tuple[int, str]:
     try:
-        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace")
-        return p.returncode, (p.stdout + p.stderr).strip()
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).strip()
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 1, str(exc)
 
