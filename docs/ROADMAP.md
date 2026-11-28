@@ -17,9 +17,9 @@
 - [x] A6: `evaluation/run_mask_leak.py`: real parse + mask over the 72 CVs, report leaked planted PII (target 0) | evaluation/ | result file written
 
 ## B: scoring (branch feature/scoring)
-- [ ] B1: skill matching by name/alias in text, credit rule 1.0 evidence / 0.5 listed only / 0 absent | app/scoring/score.py | tests/scoring skill tests
-- [ ] B2: experience, projects, education parts exactly as data/config/scoring_config.json rules | app/scoring/score.py | breakdown keys + 0..100 total
-- [ ] B3: evidence quotes verified as substrings of raw_text; flags `missing_must_have:<skill>` | app/scoring/score.py | tests/scoring all pass, remove NOT_YET markers
+- [x] B1: skill matching by name/alias in text, credit rule 1.0 evidence / 0.5 listed only / 0 absent | app/scoring/score.py | tests/scoring skill tests
+- [x] B2: experience, projects, education parts exactly as data/config/scoring_config.json rules | app/scoring/score.py | breakdown keys + 0..100 total
+- [x] B3: evidence quotes verified as substrings of raw_text; flags `missing_must_have:<skill>` | app/scoring/score.py | tests/scoring all pass, remove NOT_YET markers
 - [ ] B4: optional semantic matching with app/embeddings.py (threshold in config) only if it improves dev ranking | app/scoring | dev numbers before/after
 - [ ] B5: `rank_candidates` in evaluation/run_ranking.py (extract -> parse -> mask -> score), review ranking_cases.DRAFT.json with the user, rename to ranking_cases.json | evaluation/ | dev numbers, then test numbers (target 8 of 10)
 - [ ] B6: `score_file` in evaluation/run_bias.py; run with and without masking | evaluation/run_bias.py | table of max score change per attribute (masked = 0.0)

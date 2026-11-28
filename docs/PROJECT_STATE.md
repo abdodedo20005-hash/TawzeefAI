@@ -24,3 +24,4 @@ Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
 - 2026-11-28: A2/A3 complete: Groq llm-check passed; full parser evaluation reached 0.998 skill recall and precision.
 - 2026-11-28: A4/A5 complete: incomplete_cv is flagged and shown to HR; first-line mask fallback added.
 - 2026-11-28: A6 complete: 75-CV PII mask scan reported 0 leaked CVs and 0 total leaks.
+- 2026-11-28: B1/B2/B3 complete: deterministic alias-aware scoring, five-part rubric, verified evidence, and missing-must-have flags.

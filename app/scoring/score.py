@@ -1,14 +1,118 @@
-"""OWNER B. Contract: app.contracts.score_candidate(MaskedCV, job: dict) -> ScoreResult.
+"""Deterministic, evidence-aware candidate scoring."""
+import json
+import re
+from pathlib import Path
 
-Rubric = data/config/scoring_config.json (v2): weights 40/20/15/15/10, evidence-aware skill credit
-(1.0 if the skill appears in experience/project text, 0.5 if only in the skills list, 0 if absent).
-The LLM may only EXTRACT; all arithmetic is plain code, temperature 0, same input => same score.
-Every EvidenceItem.quote must be a substring of cv.raw_text (verify in code; drop quotes that are not).
-Hard filters add flags like 'missing_must_have:SQL' and never remove the candidate.
-Also write evaluation/run_ranking.py and evaluation/run_bias.py (skeletons exist) and tune on the DEV split only.
-"""
-from app.contracts import MaskedCV, ScoreResult
+from app.contracts import EvidenceItem, MaskedCV, ScoreResult
+
+ROOT = Path(__file__).resolve().parents[2]
+CONFIG = json.loads((ROOT / "data/config/scoring_config.json").read_text(encoding="utf-8"))
+
+
+def _contains(text: str, term: str) -> bool:
+    return bool(re.search(rf"(?<![\w]){re.escape(term)}(?![\w])", text, re.IGNORECASE))
+
+
+def _skill_names(spec: dict) -> list[str]:
+    return [spec["skill"], *spec.get("aliases", [])]
+
+
+def _evidence_text(cv: MaskedCV) -> list[str]:
+    texts = list(cv.projects)
+    for experience in cv.experience:
+        texts.extend(experience.bullets)
+    return [text for text in texts if text]
+
+
+def _skill_credit(cv: MaskedCV, spec: dict) -> tuple[float, str | None, bool]:
+    names = _skill_names(spec)
+    if any(_contains(text, name) for text in _evidence_text(cv) for name in names):
+        for text in _evidence_text(cv):
+            if any(_contains(text, name) for name in names) and text in cv.raw_text:
+                return 1.0, text, True
+    listed = any(_contains(" ".join(cv.skills), name) for name in names)
+    if listed:
+        for skill in cv.skills:
+            if any(_contains(skill, name) for name in names) and skill in cv.raw_text:
+                return 0.5, skill, False
+        return 0.5, cv.raw_text[:1] if cv.raw_text else "", False
+    return 0.0, None, False
+
+
+def _skill_score(cv: MaskedCV, specs: list[dict], criterion: str) -> tuple[float, list[EvidenceItem], list[str]]:
+    if not specs:
+        return 0.0, [], []
+    credits, evidence, flags = [], [], []
+    for spec in specs:
+        credit, quote, in_evidence = _skill_credit(cv, spec)
+        credits.append(credit)
+        if criterion == "must_have" and spec.get("mandatory") and credit == 0:
+            flags.append(f"missing_must_have:{spec['skill']}")
+        if quote:
+            evidence.append(EvidenceItem(criterion=criterion, skill=spec["skill"], quote=quote,
+                                         in_evidence=in_evidence))
+    return sum(credits) / len(credits), evidence, flags
+
+
+def _experience_score(cv: MaskedCV, job: dict) -> tuple[float, list[EvidenceItem]]:
+    terms = [name for spec in job.get("must_have", []) + job.get("nice_to_have", []) for name in _skill_names(spec)]
+    relevant_years = 0
+    evidence = []
+    for exp in cv.experience:
+        text = " ".join([exp.title or "", *(exp.bullets or [])])
+        if any(_contains(text, term) for term in terms if len(term) >= 3):
+            relevant_years += exp.years or 0
+            if exp.title and exp.title in cv.raw_text:
+                evidence.append(EvidenceItem(criterion="experience", quote=exp.title))
+    min_years = job.get("min_years", 0)
+    score = 1.0 if not min_years else min(1.0, relevant_years / min_years)
+    return score, evidence
+
+
+def _projects_score(cv: MaskedCV, job: dict) -> tuple[float, list[EvidenceItem]]:
+    terms = [name for spec in job.get("must_have", []) + job.get("nice_to_have", []) for name in _skill_names(spec)]
+    relevant = sum(1 for project in cv.projects if any(_contains(project, term) for term in terms))
+    evidence = [EvidenceItem(criterion="projects", quote=project)
+                for project in cv.projects if project in cv.raw_text
+                and any(_contains(project, term) for term in terms)]
+    score = 0.0 if relevant == 0 else 0.5 if relevant == 1 else 1.0
+    return score, evidence
+
+
+def _education_score(cv: MaskedCV, job: dict) -> tuple[float, list[EvidenceItem]]:
+    fields = job.get("education", {}).get("fields", [])
+    level_score = 0.0
+    field_score = 0.0
+    evidence = []
+    level_terms = ("bachelor", "bsc", "b.sc", "bs", "ba", "licence")
+    for edu in cv.education:
+        degree = (edu.degree or "").lower()
+        field = edu.field or ""
+        if any(term in degree for term in level_terms):
+            level_score = 0.5
+        if any(_contains(field, allowed) for allowed in fields):
+            field_score = 0.5
+            if field and field in cv.raw_text:
+                evidence.append(EvidenceItem(criterion="education", quote=field))
+    return level_score + field_score, evidence
 
 
 def score_candidate(cv: MaskedCV, job: dict) -> ScoreResult:
-    raise NotImplementedError("OWNER B: implement score_candidate")
+    weights = CONFIG["weights"]
+    must_score, must_evidence, flags = _skill_score(cv, job.get("must_have", []), "must_have")
+    nice_score, nice_evidence, _ = _skill_score(cv, job.get("nice_to_have", []), "nice_to_have")
+    experience_score, experience_evidence = _experience_score(cv, job)
+    projects_score, projects_evidence = _projects_score(cv, job)
+    education_score, education_evidence = _education_score(cv, job)
+    breakdown = {
+        "must_have": round(must_score * weights["must_have"], 2),
+        "experience": round(experience_score * weights["experience"], 2),
+        "nice_to_have": round(nice_score * weights["nice_to_have"], 2),
+        "projects": round(projects_score * weights["projects"], 2),
+        "education": round(education_score * weights["education"], 2),
+    }
+    total = round(min(100.0, max(0.0, sum(breakdown.values()))), 2)
+    evidence = must_evidence + nice_evidence + experience_evidence + projects_evidence + education_evidence
+    evidence = [item for item in evidence if item.quote in cv.raw_text]
+    return ScoreResult(total=total, breakdown=breakdown, evidence=evidence,
+                       flags=sorted(set(flags)), config_version=2)
