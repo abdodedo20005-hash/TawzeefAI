@@ -1,5 +1,6 @@
 """Streamlit shell: login + role-based navigation. Each owner fills in their own page function."""
 import sys
+import json
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -88,6 +89,40 @@ def page_audit():
     st.dataframe(client().get("/hr/audit", limit=200))
 
 
+def page_evaluation():  # FOUNDATION: display evaluation outputs as modules B/C are completed
+    st.header("Evaluation")
+    results_dir = Path(__file__).resolve().parent.parent / "evaluation" / "results"
+    files = sorted(results_dir.glob("*.json")) if results_dir.exists() else []
+    if not files:
+        st.warning("No evaluation results are available yet.")
+        return
+
+    names = [path.name for path in files]
+    selected = st.selectbox("Result file", names)
+    path = results_dir / selected
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        st.error(f"Could not read {selected}: {exc}")
+        return
+
+    if selected == "parse_latest.json" and isinstance(data, dict) and isinstance(data.get("summary"), dict):
+        summary = data["summary"]
+        cols = st.columns(4)
+        cols[0].metric("CVs", summary.get("cvs", "-"))
+        cols[1].metric("Skill recall", f"{summary.get('skill_recall', 0):.3f}")
+        cols[2].metric("Skill precision", f"{summary.get('skill_precision', 0):.3f}")
+        cols[3].metric("Education accuracy", f"{summary.get('education_field_accuracy', 0):.3f}")
+    elif selected == "mask_leak_latest.json" and isinstance(data, dict):
+        cols = st.columns(3)
+        cols[0].metric("CVs", data.get("cvs", "-"))
+        cols[1].metric("Leaked CVs", data.get("leaked_cvs", "-"))
+        cols[2].metric("Total leaks", data.get("total_leaks", "-"))
+
+    st.subheader(selected)
+    st.json(data)
+
+
 def page_admin():  # OWNER you + C: upload handbook / jobs, manage users
     st.header("Admin")
     st.dataframe(client().get("/admin/users"))
@@ -97,8 +132,9 @@ def page_admin():  # OWNER you + C: upload handbook / jobs, manage users
 PAGES = {
     "candidate": {"My applications": page_my_applications, "Ask about a job": page_job_chat},
     "employee": {"HR policy Q&A": page_policy_chat},
-    "hr": {"Ranking": page_ranking, "Dashboard": page_dashboard, "Audit log": page_audit},
-    "admin": {"Ranking": page_ranking, "Dashboard": page_dashboard, "Audit log": page_audit, "Admin": page_admin},
+    "hr": {"Ranking": page_ranking, "Dashboard": page_dashboard, "Evaluation": page_evaluation, "Audit log": page_audit},
+    "admin": {"Ranking": page_ranking, "Dashboard": page_dashboard, "Evaluation": page_evaluation,
+              "Audit log": page_audit, "Admin": page_admin},
 }
 
 

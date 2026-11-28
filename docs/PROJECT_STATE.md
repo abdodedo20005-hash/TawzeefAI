@@ -24,3 +24,4 @@ Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
 - 2026-11-28: foundation: restored live status command, isolated fake LLM tests, and fixed provider fallback/no-key handling.
 - 2026-11-28: F2: added protected HR metrics for status funnel, daily screening volume, and median time-to-hire.
 - 2026-11-28: F3: added the HR/Admin Streamlit dashboard with live funnel, KPIs, and screening-volume charts.
+- 2026-11-28: F4: added the HR/Admin evaluation page with JSON result selection and Parse/Mask summaries.
