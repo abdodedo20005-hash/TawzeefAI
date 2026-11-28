@@ -123,3 +123,16 @@ def score_candidate(cv: MaskedCV, job: dict) -> ScoreResult:
     evidence = [item for item in evidence if item.quote in cv.raw_text]
     return ScoreResult(total=total, breakdown=breakdown, evidence=evidence,
                        flags=sorted(set(flags)), config_version=2)
+
+
+def skill_gap_report(cv: MaskedCV, job: dict) -> list[dict]:
+    gaps = []
+    for spec in job.get("must_have", []) + job.get("nice_to_have", []):
+        _, quote, in_evidence = _skill_credit(cv, spec)
+        if quote is None:
+            gaps.append({"skill": spec["skill"], "credit": 0.0,
+                         "kind": "missing", "evidence": None})
+        elif not in_evidence:
+            gaps.append({"skill": spec["skill"], "credit": 0.5,
+                         "kind": "listed_only", "evidence": quote})
+    return gaps
