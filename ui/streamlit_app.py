@@ -61,7 +61,26 @@ def page_ranking():  # OWNER B: ranked candidates per job with explanations, com
 
 def page_dashboard():  # OWNER you (foundation) + D: funnel, time-to-hire, screening volume from status_history
     st.header("Dashboard")
-    st.info("TODO: pipeline funnel, time-to-hire and screening volume from the database.")
+    metrics = client().get("/hr/metrics")
+    funnel = metrics.get("funnel", {})
+    volume = metrics.get("screening_volume_per_day", {})
+    median_hours = metrics.get("median_time_to_hire_hours")
+
+    kpis = st.columns(3)
+    kpis[0].metric("Applications", sum(funnel.values()))
+    kpis[1].metric("Latest screening volume", volume.get(max(volume, key=volume.get), 0) if volume else 0)
+    kpis[2].metric("Median time-to-hire", "N/A" if median_hours is None else f"{median_hours / 24:.1f} days")
+
+    st.subheader("Recruitment funnel")
+    st.bar_chart(funnel)
+
+    st.subheader("Screening volume per day")
+    if volume:
+        st.line_chart(volume)
+    else:
+        st.info("No screening history yet.")
+
+    st.caption("Live metrics from the HR API.")
 
 
 def page_audit():
