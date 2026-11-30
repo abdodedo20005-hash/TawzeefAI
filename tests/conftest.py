@@ -36,9 +36,27 @@ def db():
         yield session
 
 
+class SyncedClient(TestClient):
+    """TestClient that expires the test session's cached rows after every request.
+
+    The API commits in its OWN session. Without this, `db.get(...)` in a test may return a stale cached object
+    (it only works by luck when the garbage collector has already dropped it: flaky on some machines/Python versions).
+    """
+
+    def __init__(self, application, session):
+        super().__init__(application)
+        self._session = session
+
+    def request(self, *args, **kwargs):
+        try:
+            return super().request(*args, **kwargs)
+        finally:
+            self._session.expire_all()
+
+
 @pytest.fixture()
 def client(db):
-    return TestClient(app)
+    return SyncedClient(app, db)
 
 
 @pytest.fixture()
