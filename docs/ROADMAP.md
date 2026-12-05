@@ -5,7 +5,7 @@
 - [ ] F2: dashboard metrics endpoint `GET /hr/metrics` (funnel by status, screening volume per day, median time-to-hire from status_history) | app/routers/hr.py | test with seeded history
 - [ ] F3: Streamlit Dashboard page using /hr/metrics (funnel chart, KPIs; label sample data) | ui/streamlit_app.py | page renders for hr/admin
 - [ ] F4: evaluation page in the UI reading evaluation/results/*.json | ui/streamlit_app.py | shows ranking, rag, bias, parse results
-- [ ] F5: end-to-end API test of the whole journey (apply -> upload -> score -> HR approve -> book) | tests/test_journey.py | passes on SQLite and Postgres
+- [x] F5: end-to-end API test of the whole journey (apply -> upload -> score -> HR approve -> book) | tests/test_journey.py | passes on SQLite and Postgres
 - [ ] F6: security review: 401/403/IDOR tests for every router, upload size limit, secrets scan | tests/ | all green
 
 ## A: ingest (branch feature/ingest) - code done, measurement and polish left
@@ -29,10 +29,10 @@
 
 ## C: RAG (branch feature/rag) - needs PostgreSQL with pgvector for vector search
 - [x] C1: expand data/handbook/handbook.md (keep every fact sentence verbatim), run scripts/build_handbook.py then scripts/build_qa.py | data/handbook | both scripts succeed
-- [ ] C2: app/rag/index.py: chunk handbook PDF by headings + job descriptions, metadata, embeddings, insert into `chunks` | app/rag/index.py | row counts test
-- [ ] C3: app/rag/retrieve.py: metadata filter + vector (`<=>`) + full-text (`tsv @@`) + RRF merge (+ rerank optional) | app/rag/retrieve.py | tests on Postgres
+- [x] C2: app/rag/index.py: chunk handbook PDF by headings + job descriptions, metadata, embeddings, insert into `chunks` | app/rag/index.py | row counts test
+- [x] C3: app/rag/retrieve.py: metadata filter + vector (`<=>`) + full-text (`tsv @@`) + RRF merge (+ rerank optional) | app/rag/retrieve.py | tests on Postgres
 - [x] C4: app/rag/answer.py: answer only from chunks, cite document + page, found=False when nothing relevant | app/rag/answer.py | tests/rag pass, remove NOT_YET
-- [ ] C5: `python -m evaluation.run_rag` with 4 settings (vector, hybrid, hybrid+filter, hybrid+filter+rerank) on the TEST split | evaluation/run_rag.py | table saved in evaluation/results
+- [x] C5: `python -m evaluation.run_rag` with 4 settings (vector, hybrid, hybrid+filter, hybrid+filter+rerank) on the TEST split | evaluation/run_rag.py | table saved in evaluation/results
 - [x] C6: endpoints `POST /policy/ask` (employee) and `POST /jobs/ask` (candidate), UI chat pages, admin upload/reindex | app/routers, ui | RBAC tests
 
 ## D: scheduling and orchestrator (branch feature/scheduling)
@@ -40,7 +40,7 @@
 - [x] D2: EmailSender interface, ConsoleEmailSender, email failure never undoes a booking | app/scheduling | unit tests
 - [x] D3: endpoints `GET /slots`, `POST /applications/{id}/book` (owner only, status shortlisted) + UI booking | app/routers/scheduling.py, ui | API tests
 - [ ] D4: Gmail sender behind the interface (needs the user's Google credentials: ask) | app/scheduling/email.py | manual test with a test account
-- [ ] D5: LangGraph orchestrator in app/agents/graph.py (validate -> parse -> mask -> score -> route -> HR interrupt -> schedule) with a Postgres checkpointer | app/agents | E2E test, no path to `rejected` without HR + reason
+- [x] D5: LangGraph orchestrator in app/agents/graph.py (validate -> parse -> mask -> score -> route -> HR interrupt -> schedule) with a Postgres checkpointer | app/agents | E2E test, no path to `rejected` without HR + reason
 - [x] D6: status tracker endpoint so a candidate can return and see where they stand | app/routers | tests
 
 ## After the freeze (27 Nov): pick at most 3

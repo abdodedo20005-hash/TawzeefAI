@@ -31,7 +31,9 @@ def _vocabulary() -> list[str]:
 
 
 def _skills(text: str) -> list[str]:
-    return [t for t in _vocabulary() if re.search(rf"(?<![\w]){re.escape(t)}(?![\w])", text, re.IGNORECASE)]
+    flat = re.sub(r"\s+", " ", text)  # a skill name may be wrapped over two lines in a PDF
+    # ASCII-only boundaries: in Arabic CVs a skill is often glued to the previous Arabic word (e.g. "باستخدامPython")
+    return [t for t in _vocabulary() if re.search(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])", flat, re.IGNORECASE)]
 
 
 def fake_extraction(system: str, user: str) -> dict:

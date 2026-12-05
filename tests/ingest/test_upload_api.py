@@ -24,8 +24,9 @@ def test_valid_cv_is_parsed_masked_and_status_moves(client, login, db, fake_llm)
     app_id = _apply(client, h)
     r = _upload(client, h, app_id, meta["file"], cv_bytes(meta))
     assert r.status_code == 200, r.text
-    assert r.json() == {"application_id": app_id, "status": "parsed", "parse_status": "parsed"}
-    assert client.get(f"/applications/{app_id}", headers=h).json()["status"] == "parsed"
+    assert r.json()["application_id"] == app_id and r.json()["parse_status"] == "parsed"
+    assert r.json()["status"] in ("shortlisted", "hr_review")  # parsed, then screened by the orchestrator
+    assert client.get(f"/applications/{app_id}", headers=h).json()["status"] == r.json()["status"]
     profile = db.get(CandidateProfile, app_id)
     masked = json.dumps(profile.masked_json).lower()
     pii = meta["planted_pii"]
@@ -92,9 +93,9 @@ def test_parser_failure_becomes_parse_failed_and_can_be_retried(client, login, d
     fake_llm.register("CVExtraction", fake_for(meta))
     fake_llm.cache_enabled = False
     r = _upload(client, h, app_id, meta["file"], cv_bytes(meta))
-    assert r.json()["status"] == "parsed"
+    assert r.json()["parse_status"] == "parsed"
     history = [x.status for x in db.execute(select(__import__("app.models", fromlist=["StatusHistory"]).StatusHistory)).scalars()]
-    assert history == ["applied", "parse_failed", "applied", "parsed"]
+    assert history[:4] == ["applied", "parse_failed", "applied", "parsed"] and history[4] == "screened" and history[-1] in ("shortlisted", "hr_review")
 
 
 def test_a_processed_application_rejects_a_second_cv(client, login, fake_llm):

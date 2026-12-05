@@ -35,7 +35,11 @@ def _skill_credit(cv: MaskedCV, spec: dict) -> tuple[float, str | None, bool]:
         for skill in cv.skills:
             if any(_contains(skill, name) for name in names) and skill in cv.raw_text:
                 return 0.5, skill, False
-        return 0.5, cv.raw_text[:1] if cv.raw_text else "", False
+        for name in names:  # the skill is listed but not copied verbatim: quote the matching words found in the CV text
+            m = re.search(re.escape(name), cv.raw_text, re.IGNORECASE)
+            if m:
+                return 0.5, m.group(0), False
+        return 0.5, None, False  # honest: credit without a quote rather than a meaningless one-character "evidence"
     return 0.0, None, False
 
 

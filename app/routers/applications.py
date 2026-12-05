@@ -9,6 +9,7 @@ from app.audit import log_event
 from app.config import settings
 from app.contracts import FileValidationError
 from app.db import get_db
+from app.agents.graph import PipelineError, run_application_pipeline
 from app.ingest.service import NotUploadable, ingest_cv
 from app.models import Application, CandidateProfile, Job, StatusHistory, User
 from app.schemas import ApplicationCreate, ApplicationOut
@@ -81,6 +82,13 @@ def upload_cv(application_id: int, file: UploadFile, user: Annotated[User, Depen
         raise HTTPException(422, {"code": exc.code, "message": exc.message}) from exc
     except NotUploadable as exc:
         raise HTTPException(409, str(exc)) from exc
+    if profile.parse_status == "parsed":
+        try:  # the orchestrator scores the CV and routes it: shortlisted (high score) or hr_review (never rejected)
+            run_application_pipeline(db, app.id)
+        except (PipelineError, ValueError) as exc:
+            log_event(db, action="pipeline_failed", entity="application", entity_id=app.id, actor=user,
+                      details={"error": type(exc).__name__})
+        db.refresh(app)
     return CVUploadOut(application_id=app.id, status=app.status, parse_status=profile.parse_status)
 
 

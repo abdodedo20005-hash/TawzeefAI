@@ -4,6 +4,7 @@
   seed          create demo users, jobs, interview slots  api         run the API on :8000
   ui            run the Streamlit UI on :8501              test        run pytest
   data          validate all datasets                      llm-check   test your LLM key with one tiny request                      all-up      docker compose up --build (db + api + ui)
+  index         (re)build the RAG search index
   status        show branch, changes, tests, data and roadmap
 """
 import subprocess
@@ -19,6 +20,7 @@ CMDS = {
     "test": [sys.executable, "-m", "pytest", "-q"],
     "data": [sys.executable, "scripts/validate_data.py"],
     "llm-check": [sys.executable, "scripts/check_llm.py"],
+    "index": [sys.executable, "-m", "app.rag.index"],
     "status": [sys.executable, "scripts/project_status.py"],
 }
 
