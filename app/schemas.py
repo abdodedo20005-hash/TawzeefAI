@@ -38,6 +38,8 @@ class ApplicationOut(BaseModel):
     candidate_id: int
     job_id: str
     status: str
+    hr_decision: str | None = None
+    cv_filename: str | None = None
     created_at: datetime
     updated_at: datetime
 

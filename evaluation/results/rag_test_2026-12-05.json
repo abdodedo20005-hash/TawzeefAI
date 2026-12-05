@@ -13,39 +13,39 @@
   },
   "results": {
     "vector": {
-      "hit_at_3": 0.88,
-      "citation_correct": 0.76,
-      "key_facts": 0.56,
+      "hit_at_3": 0.84,
+      "citation_correct": 0.8,
+      "key_facts": 0.52,
       "answered": 0.8,
-      "not_found_accuracy": 1.0,
-      "job_top1": 0.7,
-      "job_top3": 0.8
+      "not_found_accuracy": 0.8,
+      "job_top1": 0.5,
+      "job_top3": 0.7
     },
     "hybrid": {
       "hit_at_3": 0.96,
-      "citation_correct": 0.84,
+      "citation_correct": 0.88,
       "key_facts": 0.64,
-      "answered": 0.84,
-      "not_found_accuracy": 1.0,
-      "job_top1": 0.8,
+      "answered": 0.96,
+      "not_found_accuracy": 0.8,
+      "job_top1": 0.7,
       "job_top3": 0.9
     },
     "hybrid_filter": {
       "hit_at_3": 1.0,
-      "citation_correct": 0.84,
-      "key_facts": 0.64,
-      "answered": 0.84,
-      "not_found_accuracy": 1.0,
-      "job_top1": 0.8,
+      "citation_correct": 0.92,
+      "key_facts": 0.68,
+      "answered": 0.96,
+      "not_found_accuracy": 0.8,
+      "job_top1": 0.7,
       "job_top3": 0.9
     },
     "hybrid_filter_rerank": {
       "hit_at_3": 1.0,
-      "citation_correct": 0.84,
+      "citation_correct": 0.92,
       "key_facts": 0.68,
-      "answered": 0.84,
-      "not_found_accuracy": 1.0,
-      "job_top1": 0.9,
+      "answered": 0.96,
+      "not_found_accuracy": 0.8,
+      "job_top1": 0.7,
       "job_top3": 1.0
     },
     "_counts": {
@@ -53,7 +53,7 @@
       "unanswerable": 5,
       "job": 10,
       "chunks": {
-        "handbook": 64,
+        "handbook": 76,
         "job_description": 141,
         "hire_pattern": 12
       }

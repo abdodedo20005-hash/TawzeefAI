@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,11 +9,13 @@ from sqlalchemy.orm import Session
 from app.audit import log_event
 from app.db import get_db
 from app.models import User
+from app.rag.index import chunk_count
 from app.schemas import UserCreate, UserOut
 from app.security import hash_password, require_role
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 Admin = Annotated[User, Depends(require_role("admin"))]
+RESULTS_DIR = Path(__file__).resolve().parents[2] / "evaluation" / "results"
 
 
 @router.get("/ping")
@@ -35,3 +39,40 @@ def create_user(body: UserCreate, admin: Admin, db: Annotated[Session, Depends(g
     log_event(db, action="user_created_by_admin", entity="user", entity_id=user.id, actor=admin,
               details={"role": body.role})
     return user
+
+
+@router.get("/evaluations")
+def evaluations(user: Annotated[User, Depends(require_role("hr", "admin"))]):
+    """The evaluation results committed under evaluation/results/, summarised for the UI (no recomputation)."""
+    if not RESULTS_DIR.is_dir():
+        return {"files": [], "summary": {}}
+    files = []
+    for path in sorted(RESULTS_DIR.glob("*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            files.append({"name": path.name, "error": "unreadable"})
+            continue
+        entry = {"name": path.name, "kind": path.stem.split("_")[0], "modified": path.stat().st_mtime}
+        if isinstance(payload, dict) and "results" in payload:
+            entry["meta"] = payload.get("meta", {})
+            entry["table"] = payload["results"]
+        elif isinstance(payload, dict) and "summary" in payload:
+            entry["summary"] = payload["summary"]
+        elif isinstance(payload, list):
+            entry["rows"] = len(payload)
+            entry["passed"] = sum(1 for row in payload if isinstance(row, dict) and row.get("passed"))
+        elif isinstance(payload, dict) and "worst" in payload:
+            entry["worst"] = payload["worst"]
+        files.append(entry)
+    latest: dict[str, dict] = {}
+    for entry in files:
+        kind = entry.get("kind")
+        if kind and (kind not in latest or entry.get("modified", 0) > latest[kind].get("modified", 0)):
+            latest[kind] = entry
+    return {"files": files, "latest": latest, "chunks": None}
+
+
+@router.get("/rag/status")
+def rag_status(user: Annotated[User, Depends(require_role("hr", "admin"))], db: Annotated[Session, Depends(get_db)]):
+    return {"chunks": chunk_count(db)}

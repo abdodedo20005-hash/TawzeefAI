@@ -42,7 +42,7 @@ jobs:
           LLM_PROVIDER=fake
           FAKE_EMBEDDINGS=true
           EOF
-      - name: Build and start db + api + ui
+      - name: Build and start db + api
         run: docker compose up -d --build
       - name: Wait for the API
         run: |
@@ -60,8 +60,11 @@ jobs:
           CODE=$(curl -s -o /dev/null -w "%{http_code}" localhost:8000/hr/ping -H "Authorization: Bearer $TOKEN")
           echo "candidate on /hr/ping -> $CODE"
           test "$CODE" = "403"
-      - name: Check the UI is up
-        run: curl -sf http://localhost:8501/_stcore/health
+      - name: Check the web UI is served
+        run: |
+          curl -sf localhost:8000/ | grep -q "TawzeefAI"
+          curl -sf localhost:8000/assets/app.js > /dev/null
+          curl -sf localhost:8000/assets/styles.css > /dev/null
       - name: Logs on failure
         if: failure()
         run: docker compose logs

@@ -2,7 +2,7 @@
 
 | Topic | Decision |
 |---|---|
-| Backend / DB / UI | FastAPI, PostgreSQL + pgvector, Streamlit |
+| Backend / DB / UI | FastAPI, PostgreSQL + pgvector, plain HTML/CSS/JS served by the API (Streamlit removed in 0.2.0) |
 | Orchestration | LangGraph (Checkpoint 3), Postgres checkpointer |
 | Embeddings | BAAI/bge-m3 (1024 dims) for real runs; `FAKE_EMBEDDINGS=true` in tests/CI |
 | LLM provider and model | PROPOSED (confirm): FREE only. `LLM_PROVIDERS=groq,gemini`: Groq `openai/gpt-oss-120b` (or `qwen/qwen3.8-27b`) first, then Google `gemini-3.8-flash`; automatic fail-over, `LLM_CACHE_DIR` keeps progress across daily quotas; `fake` for everyday development and CI. Synthetic data only (the free tiers of some providers may train on prompts). A paid provider stays optional |

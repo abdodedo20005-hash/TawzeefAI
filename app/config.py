@@ -2,6 +2,8 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_SECRET = "dev-only-change-me"
+DEV_SEED_PASSWORD = "ChangeMe123!"
+MIN_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -13,7 +15,14 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60
     bcrypt_rounds: int = 12
-    seed_password: str = "ChangeMe123!"
+    seed_password: str = DEV_SEED_PASSWORD
+
+    # Login throttling (failed attempts only; disabled when APP_ENV=test so the suite can log in freely)
+    login_max_attempts: int = 10
+    login_window_seconds: int = 300
+
+    # How a booking confirmation is delivered: console (prints) | gmail (SMTP with GMAIL_* settings)
+    email_sender: str = "console"
 
     # LLM: fake (default, no key needed) | anthropic | openai
     llm_provider: str = "fake"
@@ -31,7 +40,7 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-flash-latest"  # the id the OpenAI-compatible endpoint accepts; "models/gemini-2.5-flash" 404s there
     openrouter_api_key: str = ""
     openrouter_model: str = ""  # free model ids change often: copy one ending in ":free" from openrouter.ai/models
     # Optional single fallback used automatically when the primary provider fails (rate limit, outage, no credit)
@@ -58,8 +67,22 @@ class Settings(BaseSettings):
         return None if t in ("", "default", "none") else float(t)
 
     def check_production(self) -> None:
-        if self.app_env == "production" and self.jwt_secret == DEV_SECRET:
-            raise RuntimeError("JWT_SECRET must be set to a strong secret in production")
+        """Refuse to start with development defaults in production."""
+        if self.app_env != "production":
+            return
+        if self.jwt_secret == DEV_SECRET or len(self.jwt_secret) < MIN_SECRET_LENGTH:
+            raise RuntimeError(f"JWT_SECRET must be set to a random secret of at least {MIN_SECRET_LENGTH} characters in production")
+        if self.seed_password == DEV_SEED_PASSWORD:
+            raise RuntimeError("SEED_PASSWORD must be changed in production (the demo password is public)")
+
+    def insecure_defaults(self) -> list[str]:
+        """Names of settings still on a development default (used for a start-up warning, never for a hard failure)."""
+        problems = []
+        if self.jwt_secret == DEV_SECRET or len(self.jwt_secret) < MIN_SECRET_LENGTH:
+            problems.append("JWT_SECRET")
+        if self.seed_password == DEV_SEED_PASSWORD:
+            problems.append("SEED_PASSWORD")
+        return problems
 
 
 settings = Settings()

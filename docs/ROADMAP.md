@@ -2,9 +2,9 @@
 
 ## Foundation (branch: anything not listed below)
 - [x] F1: repo, Docker Compose, DB models, JWT/RBAC, audit log, LLM wrapper, contracts, CI | whole repo | CI green
-- [ ] F2: dashboard metrics endpoint `GET /hr/metrics` (funnel by status, screening volume per day, median time-to-hire from status_history) | app/routers/hr.py | test with seeded history
-- [ ] F3: Streamlit Dashboard page using /hr/metrics (funnel chart, KPIs; label sample data) | ui/streamlit_app.py | page renders for hr/admin
-- [ ] F4: evaluation page in the UI reading evaluation/results/*.json | ui/streamlit_app.py | shows ranking, rag, bias, parse results
+- [x] F2: dashboard metrics endpoint `GET /hr/metrics` (funnel by status, screening volume per day, median hours to interview from status_history) | app/routers/hr.py | test with seeded history
+- [x] F3: Dashboard page using /hr/metrics (KPI tiles, funnel bars, applications-per-day chart) | ui/app.js | page renders for hr/admin
+- [x] F4: evaluation page in the UI reading evaluation/results/*.json | ui/app.js | shows ranking, rag, bias, parse results
 - [x] F5: end-to-end API test of the whole journey (apply -> upload -> score -> HR approve -> book) | tests/test_journey.py | passes on SQLite and Postgres
 - [ ] F6: security review: 401/403/IDOR tests for every router, upload size limit, secrets scan | tests/ | all green
 
@@ -21,11 +21,11 @@
 - [x] B2: experience, projects, education parts exactly as data/config/scoring_config.json rules | app/scoring/score.py | breakdown keys + 0..100 total
 - [x] B3: evidence quotes verified as substrings of raw_text; flags `missing_must_have:<skill>` | app/scoring/score.py | tests/scoring all pass, remove NOT_YET markers
 - [ ] B4: optional semantic matching with app/embeddings.py (threshold in config) only if it improves dev ranking | app/scoring | dev numbers before/after
-- [ ] B5: `rank_candidates` in evaluation/run_ranking.py (extract -> parse -> mask -> score), review ranking_cases.DRAFT.json with the user, rename to ranking_cases.json | evaluation/ | dev numbers, then test numbers (target 8 of 10)
+- [ ] B5: `rank_candidates` in evaluation/run_ranking.py (extract -> parse -> mask -> score) on ranking_cases.json | evaluation/ | DEV 6/6, TEST 7/10 - still short of the 8/10 target (rank_08, rank_10, rank_14 miss)
 - [x] B6: `score_file` in evaluation/run_bias.py; run with and without masking | evaluation/run_bias.py | table of max score change per attribute (masked = 0.0)
 - [x] B7: endpoints: score an application, HR ranking per job with breakdown+evidence, compare two candidates | app/routers/hr.py | API tests + RBAC tests
 - [x] B8: HR approve/reject endpoints (reject needs reason; uses app/status.can_transition; audit + status_history) | app/routers/hr.py | tests incl. no auto-reject
-- [x] B9: UI Ranking page: ranked table, score breakdown, evidence, compare, approve/reject | ui/streamlit_app.py | works for hr role
+- [x] B9: UI Ranking page: ranked table, score breakdown, evidence, approve/reject | ui/app.js | works for hr role
 
 ## C: RAG (branch feature/rag) - needs PostgreSQL with pgvector for vector search
 - [x] C1: expand data/handbook/handbook.md (keep every fact sentence verbatim), run scripts/build_handbook.py then scripts/build_qa.py | data/handbook | both scripts succeed
@@ -39,7 +39,7 @@
 - [x] D1: `list_free_slots` and atomic `book_slot` (single UPDATE ... WHERE booked_application_id IS NULL) | app/scheduling/slots.py | tests/scheduling pass, remove NOT_YET
 - [x] D2: EmailSender interface, ConsoleEmailSender, email failure never undoes a booking | app/scheduling | unit tests
 - [x] D3: endpoints `GET /slots`, `POST /applications/{id}/book` (owner only, status shortlisted) + UI booking | app/routers/scheduling.py, ui | API tests
-- [ ] D4: Gmail sender behind the interface (needs the user's Google credentials: ask) | app/scheduling/email.py | manual test with a test account
+- [ ] D4: Gmail sender behind the interface - code done (`EMAIL_SENDER=gmail` + GMAIL_USER/GMAIL_APP_PASSWORD); a live send still needs the user's Google app password | app/scheduling/email.py | manual test with a test account
 - [x] D5: LangGraph orchestrator in app/agents/graph.py (validate -> parse -> mask -> score -> route -> HR interrupt -> schedule) with a Postgres checkpointer | app/agents | E2E test, no path to `rejected` without HR + reason
 - [x] D6: status tracker endpoint so a candidate can return and see where they stand | app/routers | tests
 
@@ -47,4 +47,4 @@
 - [x] X1: adverse impact ratio (four-fifths rule) report on the bias set | evaluation/
 - [x] X2: skill-gap report and tailored interview questions per candidate | app/scoring
 - [x] X3: stronger duplicate/fake CV detection | app/ingest
-- [ ] X4: cost and latency per CV in the evaluation page | evaluation/, ui
+- [ ] X4: cost and latency per CV in the evaluation page | evaluation/, ui/app.js

@@ -1,6 +1,6 @@
 # Project state (read at the start of every session; the agent appends to the log)
 
-Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
+Last refreshed: 2026-12-05. Run `python manage.py status` for the live picture.
 
 ## Done
 - Checkpoint 0/1: data (18 jobs, 75 CVs, bias set, handbook draft, 50 QA items), foundation (models, JWT/RBAC, audit, status machine,
@@ -9,7 +9,8 @@ Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
 - Executable specs exist for B, C, D (strict xfail `NOT_YET`): they define the exact work.
 
 ## Decisions
-- Stack: FastAPI, PostgreSQL + pgvector (SQLite for everyday local work), Streamlit, LangGraph later.
+- Stack: FastAPI, PostgreSQL + pgvector (SQLite for everyday local work), plain HTML/CSS/JS web UI served by the API, LangGraph orchestrator.
+  Streamlit was removed in 0.2.0: one frontend only, at `http://localhost:8000/`.
 - LLM: free only. `LLM_PROVIDERS=groq,gemini` (Groq gpt-oss-120b first, Gemini 3.8 Flash fallback), `fake` for development and CI.
 - Scoring: weights 40/20/15/15/10, evidence-aware credit (config v2). Tune on dev, report on test.
 - Local machine: Windows, no Docker yet: SQLite locally; Postgres checks run in GitHub CI.
@@ -33,3 +34,10 @@ Last refreshed: 2026-11-22. Run `python manage.py status` for the live picture.
 - 2026-11-28: D1/D2/D3/D6 complete: atomic slot booking, console email isolation, booking/status API, UI booking, and status history tracker are implemented.
 - 2026-11-28: X1/X2/X3 complete: four-fifth adverse-impact helper, skill-gap report, and fake/repeated-content CV detection with tests.
 - 2026-11-28: F5: SQLite end-to-end journey test passes; Postgres execution remains blocked by unavailable Docker.
+- 2026-12-05: 0.2.0: Streamlit UI removed; new web UI in `ui/` (login, candidate, employee, HR dashboard/ranking/interviews/audit,
+  admin users/system) served by the API at `/`; Dockerfile and docker-compose serve that single frontend.
+- 2026-12-05: F2/F3/F4 complete: `/hr/metrics`, the dashboard page, and the evaluation page reading `evaluation/results/`.
+- 2026-12-05: scheduling hardened: past slots are refused, HR can open slots, `EMAIL_SENDER` selects console or Gmail delivery.
+- 2026-12-05: security: failed-login throttling, production refuses the demo seed password and a short JWT secret.
+- 2026-12-05: ingest: injection detector now also reads hidden PDF/DOCX text; masking no longer leaks a name from a CV header line
+  and strips graduation years next to institutions.

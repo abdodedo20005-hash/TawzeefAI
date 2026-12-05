@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 
 from pypdf import PdfReader
 
+from app.ingest.injection import detect_injection
+
 TINY_PT = 3
 HIDDEN_MIN_CHARS = 10
 
@@ -68,6 +70,10 @@ def _extract_pdf(content: bytes) -> Extracted:
     if len(hidden.strip()) >= HIDDEN_MIN_CHARS:
         flags.append("hidden_text")
         text = _remove_hidden(text, hidden)
+    # The injection detector sees what an attacker wrote, including text a human reviewer cannot see:
+    # the hidden payload is removed from the text the LLM reads, but it still has to raise a flag.
+    if detect_injection(text + "\n" + hidden):
+        flags.append("possible_injection")
     return Extracted(_tidy(text), flags)
 
 
@@ -90,18 +96,22 @@ def _extract_docx(content: bytes) -> Extracted:
         for row in table.rows:
             for cell in row.cells:
                 paragraphs.extend(cell.paragraphs)
-    lines, hidden_chars = [], 0
+    lines, hidden_chars, hidden_text, visible_text = [], 0, [], []
     for p in paragraphs:
         visible = []
         for run in p.runs:
             if _run_is_hidden(run):
                 hidden_chars += len(run.text.strip())
+                hidden_text.append(run.text)
             else:
                 visible.append(run.text)
+                visible_text.append(run.text)
         line = "".join(visible).strip()
         if line:
             lines.append(line)
     flags = ["hidden_text"] if hidden_chars >= HIDDEN_MIN_CHARS else []
+    if detect_injection(" ".join(visible_text) + "\n" + " ".join(hidden_text)):
+        flags.append("possible_injection")
     return Extracted(_tidy("\n".join(lines)), flags)
 
 

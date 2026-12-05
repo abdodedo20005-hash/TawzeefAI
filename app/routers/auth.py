@@ -1,14 +1,16 @@
 import hashlib
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import log_event
+from app.config import settings
 from app.db import get_db
 from app.models import User
+from app.ratelimit import limiter
 from app.schemas import RegisterIn, TokenOut, UserOut
 from app.security import CurrentUser, create_access_token, hash_password, verify_password
 from app.status import Role
@@ -16,14 +18,38 @@ from app.status import Role
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _client_key(email: str, request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
+    return f"{email}|{ip}"
+
+
+def _throttling_enabled() -> bool:
+    return settings.app_env != "test"
+
+
 @router.post("/login", response_model=TokenOut)
-def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Annotated[Session, Depends(get_db)]):
+def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request,
+          db: Annotated[Session, Depends(get_db)]):
     email = form.username.strip().lower()
+    key = _client_key(email, request)
+    if _throttling_enabled():
+        wait = limiter.retry_after(key)
+        if wait:
+            log_event(db, action="login_throttled", entity="auth",
+                      details={"email_sha256": hashlib.sha256(email.encode()).hexdigest()[:16], "retry_after": wait})
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                                f"Too many failed attempts. Try again in {wait} seconds.",
+                                headers={"Retry-After": str(wait)})
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not user.is_active or not verify_password(form.password, user.hashed_password):
+        if _throttling_enabled():
+            limiter.fail(key)
         log_event(db, action="login_failed", entity="auth",
                   details={"email_sha256": hashlib.sha256(email.encode()).hexdigest()[:16]})
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
+    if _throttling_enabled():
+        limiter.reset(key)
     log_event(db, action="login", entity="auth", actor=user)
     return TokenOut(access_token=create_access_token(user), user=UserOut.model_validate(user))
 

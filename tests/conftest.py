@@ -9,6 +9,7 @@ os.environ["LLM_PROVIDERS"] = ""
 os.environ["FAKE_EMBEDDINGS"] = "true"
 os.environ["BCRYPT_ROUNDS"] = "4"
 os.environ["SEED_PASSWORD"] = "TestPass123!"
+os.environ["JWT_SECRET"] = "test-secret-for-the-suite-only-0123456789"
 os.environ["LLM_CACHE_DIR"] = ""
 os.environ["UPLOAD_DIR"] = os.path.join(__import__("tempfile").gettempdir(), "tawzeef_test_uploads")
 

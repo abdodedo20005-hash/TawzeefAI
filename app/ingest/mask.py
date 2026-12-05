@@ -44,12 +44,33 @@ UNI_AR = re.compile(r"(?:ال)?(?:جامعة|أكاديمية|اكاديمية|�
 
 
 DEGREE_LINE = re.compile(r"(?i)\b(bachelor|master|diploma|b\.?sc|m\.?sc|ph\.?d|bs|ba|ma)\b|بكالوريوس|ماجستير|دبلوم|دكتوراه|ليسانس")
+# a line that belongs to the education block even when it does not spell out the degree
+EDU_LINE = re.compile(r"(?i)university|college|institute|faculty|school of|academy|جامعة|كلية|معهد|أكاديمية|اكاديمية")
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
+HEADER_SPLIT = re.compile(r"\s*[|•·–—/]\s*|\s+-\s+")
 
 
 def _drop_graduation_years(s: str) -> str:
-    """A graduation year reveals age: remove years on education lines. Job date ranges stay (experience is job-relevant)."""
-    return "\n".join(YEAR.sub("[YEAR]", line) if DEGREE_LINE.search(line) else line for line in s.split("\n"))
+    """A graduation year reveals age: remove years on education lines (degree word OR institution keyword).
+    Job date ranges stay, because experience is job-relevant."""
+    def is_education_line(line: str) -> bool:
+        # "[INSTITUTION]" is what the institution name was replaced with earlier, so it still marks an education line
+        return bool(DEGREE_LINE.search(line) or EDU_LINE.search(line) or "[INSTITUTION]" in line)
+
+    return "\n".join(YEAR.sub("[YEAR]", line) if is_education_line(line) else line for line in s.split("\n"))
+
+
+def _header_name(first_line: str) -> str | None:
+    """A name written as the first segment of a header line: "Ahmed Mohamed | Data Analyst | Cairo"."""
+    candidate = HEADER_SPLIT.split(first_line.strip(), maxsplit=1)[0].strip(" .,:;-")
+    if not candidate or len(candidate) > 40:
+        return None
+    if re.search(r"[\d@:]", candidate) or DEGREE_LINE.search(candidate) or EDU_LINE.search(candidate):
+        return None
+    words = candidate.split()
+    if not 1 <= len(words) <= 5:
+        return None
+    return candidate
 
 
 def _boundary(token: str) -> re.Pattern:
@@ -66,9 +87,8 @@ class _Masker:
         fallback_name = None
         if not cv.name:
             first_line = next((line.strip() for line in cv.raw_text.splitlines() if line.strip()), "")
-            if (first_line and len(first_line) <= 40 and not re.search(r"[\d@|:]", first_line)
-                    and not DEGREE_LINE.search(first_line)):
-                fallback_name = first_line
+            if first_line:
+                fallback_name = _header_name(first_line)
         for v in (cv.name, cv.email, cv.phone, cv.governorate, cv.date_of_birth, cv.marital_status, cv.military_status):
             if v and v.strip():
                 values.append(v.strip())
