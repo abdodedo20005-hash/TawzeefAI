@@ -66,10 +66,18 @@ def seed_slots(db: Session, days: int = 14) -> int:
     return n
 
 
+def seed_rag(db: Session) -> dict:
+    from app.rag.index import index_all
+
+    return index_all(db)
+
+
 def seed_all() -> dict:
     init_db()
     with SessionLocal() as db:
-        return {"users": seed_users(db), "jobs": seed_jobs(db), "slots": seed_slots(db)}
+        result = {"users": seed_users(db), "jobs": seed_jobs(db), "slots": seed_slots(db)}
+        result["rag_chunks"] = seed_rag(db)
+        return result
 
 
 if __name__ == "__main__":

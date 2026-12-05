@@ -101,6 +101,14 @@ def approve_application(application_id: int, user: HRUser, db: Annotated[Session
     application = db.get(Application, application_id)
     if application is None:
         raise HTTPException(404, "Application not found")
+    if application.status == "shortlisted":  # already shortlisted by the screening pipeline: HR confirms it
+        application.hr_decision = "approved"
+        application.hr_decision_by = user.id
+        application.hr_decision_at = datetime.now(timezone.utc)
+        log_event(db, action="application_approved", entity="application", entity_id=application_id,
+                  actor=user, details={"already_shortlisted": True}, commit=False)
+        db.commit()
+        return {"application_id": application_id, "status": application.status}
     allowed, message = can_transition(application.status, "shortlisted", user.role)
     if not allowed:
         raise HTTPException(409, message)

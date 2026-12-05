@@ -19,9 +19,10 @@ def test_default_fake_pipeline_parses_and_masks_every_sample_cv(n):
         assert meta["planted_pii"][key].lower() not in out, f"cv_{n:03d}: {key} leaked"
 
 
-def test_upload_with_the_default_fake_llm_ends_in_parsed(client, login, db):
+def test_upload_with_the_default_fake_llm_is_parsed_then_screened(client, login, db):
     meta = load_meta(5)
     h = login("candidate1")
     app_id = client.post("/applications", json={"job_id": "data_analyst"}, headers=h).json()["id"]
     r = client.post(f"/applications/{app_id}/cv", headers=h, files={"file": (meta["file"], cv_bytes(meta), "application/pdf")})
-    assert r.status_code == 200 and r.json()["status"] == "parsed", r.text
+    assert r.status_code == 200 and r.json()["parse_status"] == "parsed", r.text
+    assert r.json()["status"] in ("shortlisted", "hr_review"), r.text  # the orchestrator continued after the parse
