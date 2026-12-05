@@ -6,7 +6,7 @@ import pytest
 
 from app.contracts import answer_policy
 from app.db import SessionLocal
-from app.rag.answer import answer_job_question, rank_jobs
+from app.rag.answer import answer_handbook, answer_job_question, rank_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 QA = json.loads((ROOT / "evaluation/data/qa.json").read_text(encoding="utf-8"))
@@ -18,7 +18,7 @@ def _rate(flags):
 
 def test_answers_cite_the_right_page_and_contain_the_gold_facts(indexed):
     items = [q for q in QA if q["type"] == "policy" and q["answerable"]]
-    answers = [(q, answer_policy(q["question"])) for q in items]
+    answers = [(q, answer_handbook(q["question"])) for q in items]
     assert _rate([a.found for _, a in answers]) >= 0.9
     assert _rate([a.found and a.sources[0].page == q["source_page"] for q, a in answers]) >= 0.9
     assert _rate([a.found and all(f.lower() in a.answer.lower() for f in q["key_facts"]) for q, a in answers]) >= 0.7
@@ -26,13 +26,13 @@ def test_answers_cite_the_right_page_and_contain_the_gold_facts(indexed):
 
 def test_unanswerable_questions_say_not_found_instead_of_guessing(indexed):
     items = [q for q in QA if q["type"] == "policy" and not q["answerable"]]
-    results = [answer_policy(q["question"]) for q in items]
+    results = [answer_handbook(q["question"]) for q in items]
     assert _rate([not a.found and a.sources == [] for a in results]) >= 0.75
 
 
 def test_not_found_message_follows_the_language_of_the_question(indexed):
-    assert "contact HR" in answer_policy("Does the company offer stock options?").answer
-    assert "كلّم" in answer_policy("فيه بدل حضانة؟").answer
+    assert "contact HR" in answer_handbook("Does the company offer stock options?").answer
+    assert "كلّم" in answer_handbook("فيه بدل حضانة؟").answer
 
 
 def test_similar_roles_are_told_apart(indexed):

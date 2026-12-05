@@ -7,7 +7,10 @@ def test_employee_gets_a_cited_answer(client, login, indexed):
     r = client.post("/policy/ask", json={"question": "How many annual leave days do I get?"}, headers=login("employee"))
     body = r.json()
     assert r.status_code == 200 and body["found"] and "21 working days" in body["answer"]
-    assert body["sources"][0]["page"] == 4 and body["sources"][0]["doc"] == "hr_handbook.pdf"
+    # the employee assistant answers from the policy corpus (data/knowledge/policy), and the citation must name the
+    # exact document and section, not just a page of the old PDF
+    src = body["sources"][0]
+    assert src["doc"] == "02-leave-and-attendance.md" and "annual leave" in (src["section"] or "").lower()
 
 
 def test_candidate_asks_about_jobs_but_not_about_hr_policy(client, login, indexed):

@@ -7,6 +7,10 @@ from app.contracts import EvidenceItem, MaskedCV, ScoreResult
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = json.loads((ROOT / "data/config/scoring_config.json").read_text(encoding="utf-8"))
+# credit for a skill that is only listed (never demonstrated) and the penalty for a missing mandatory skill: both are
+# tuned on the dev split and read from the config so a change is a documented number, not a hidden constant
+LISTED_CREDIT = CONFIG.get("listed_credit", 0.5)
+MISSING_PENALTY = CONFIG.get("missing_mandatory_penalty", 15.0)
 
 
 def _contains(text: str, term: str) -> bool:
@@ -34,12 +38,12 @@ def _skill_credit(cv: MaskedCV, spec: dict) -> tuple[float, str | None, bool]:
     if listed:
         for skill in cv.skills:
             if any(_contains(skill, name) for name in names) and skill in cv.raw_text:
-                return 0.5, skill, False
+                return LISTED_CREDIT, skill, False
         for name in names:  # the skill is listed but not copied verbatim: quote the matching words found in the CV text
             m = re.search(re.escape(name), cv.raw_text, re.IGNORECASE)
             if m:
-                return 0.5, m.group(0), False
-        return 0.5, None, False  # honest: credit without a quote rather than a meaningless one-character "evidence"
+                return LISTED_CREDIT, m.group(0), False
+        return LISTED_CREDIT, None, False  # honest: credit without a quote rather than a meaningless one-character "evidence"
     return 0.0, None, False
 
 
@@ -121,7 +125,7 @@ def score_candidate(cv: MaskedCV, job: dict) -> ScoreResult:
         "projects": round(projects_score * weights["projects"], 2),
         "education": round(education_score * weights["education"], 2),
     }
-    missing_penalty = 15.0 * len([flag for flag in flags if flag.startswith("missing_must_have:")])
+    missing_penalty = MISSING_PENALTY * len([flag for flag in flags if flag.startswith("missing_must_have:")])
     total = round(min(100.0, max(0.0, sum(breakdown.values()) - missing_penalty)), 2)
     evidence = must_evidence + nice_evidence + experience_evidence + projects_evidence + education_evidence
     evidence = [item for item in evidence if item.quote in cv.raw_text]

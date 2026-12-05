@@ -13,22 +13,22 @@
   },
   "results": {
     "vector": {
-      "hit_at_3": 0.84,
-      "citation_correct": 0.8,
-      "key_facts": 0.52,
-      "answered": 0.8,
+      "hit_at_3": 0.76,
+      "citation_correct": 0.56,
+      "key_facts": 0.36,
+      "answered": 0.84,
       "not_found_accuracy": 0.8,
       "job_top1": 0.5,
       "job_top3": 0.7
     },
     "hybrid": {
-      "hit_at_3": 0.96,
-      "citation_correct": 0.88,
-      "key_facts": 0.64,
+      "hit_at_3": 0.92,
+      "citation_correct": 0.72,
+      "key_facts": 0.56,
       "answered": 0.96,
       "not_found_accuracy": 0.8,
       "job_top1": 0.7,
-      "job_top3": 0.9
+      "job_top3": 1.0
     },
     "hybrid_filter": {
       "hit_at_3": 1.0,
@@ -55,7 +55,8 @@
       "chunks": {
         "handbook": 76,
         "job_description": 141,
-        "hire_pattern": 12
+        "hire_pattern": 12,
+        "policy": 181
       }
     }
   }

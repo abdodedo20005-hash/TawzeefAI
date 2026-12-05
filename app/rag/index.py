@@ -140,6 +140,9 @@ def index_all(db: Session, handbook_pdf: Path | None = None) -> dict[str, int]:
         chunks += chunk_handbook(pdf, pdf.name)
     chunks += chunk_jobs(db)
     chunks += chunk_hire_patterns()
+    from app.rag.corpus import load_corpus  # local import: the corpus module imports ChunkData from here
+
+    chunks += load_corpus()  # the demo company's policy documents (doc_type = policy)
     vectors: list[list[float]] = []
     for i in range(0, len(chunks), 64):
         vectors += embed([c.embed_text for c in chunks[i:i + 64]])

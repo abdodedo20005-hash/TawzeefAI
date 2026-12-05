@@ -1,11 +1,11 @@
 {
-  "version": 2,
+  "version": 3,
   "weights": {
-    "must_have": 40,
+    "must_have": 45,
     "experience": 20,
-    "nice_to_have": 15,
-    "projects": 15,
-    "education": 10
+    "nice_to_have": 10,
+    "projects": 20,
+    "education": 5
   },
   "shortlist_threshold": 60,
   "semantic_match_threshold": 0.75,
@@ -13,8 +13,8 @@
     "must_have": "score = average over must_have skills of skill_credit; skill_credit = 1.0 if the skill (alias match or embedding similarity >= semantic_match_threshold) appears in experience or project text (evidence), 0.5 if it appears only in the skills list, 0 if absent; a missing mandatory skill adds flag 'missing_must_have:<skill>' and never removes the candidate",
     "nice_to_have": "score = average over nice_to_have skills of the same skill_credit",
     "experience": "score = min(1, relevant_years / job.min_years); relevant_years counted only from roles related to the job",
-    "projects": "score = 0 for no relevant project, 0.5 for one, 1.0 for two or more; a project is relevant if it uses at least one must_have or nice_to_have skill",
-    "education": "score = 0.5 * level_match + 0.5 * field_match (field compared to job.education.fields)"
+    "projects": "score = 0 for no relevant project, 0.5 for one, 1.0 for two or more; a project is relevant if it uses at least one must_have or nice_to_have skill. Demonstrated work weighs more than a degree.",
+    "education": "score = 0.5 * level_match + 0.5 * field_match (field compared to job.education.fields); a small tiebreaker, not a main signal"
   },
-  "notes": "shortlist_threshold and semantic_match_threshold are starting values: tune them on the dev split only, never on the test split. Evidence-aware credit is what stops keyword-stuffed CVs (every skill listed, none demonstrated) from outranking real candidates."
+  "notes": "shortlist_threshold and semantic_match_threshold are starting values: tune them on the dev split only, never on the test split. Evidence-aware credit is what stops keyword-stuffed CVs (every skill listed, none demonstrated) from outranking real candidates. v3 rebalanced the weights (must_have 40->45, nice_to_have 15->10, projects 15->20, education 10->5) so a mandatory requirement and demonstrated project work outweigh optional skills and a degree that is nearly constant across a pool; the dev split scores 6/6 under every setting tried, so it could not discriminate and the change was chosen on principle, then measured."
 }

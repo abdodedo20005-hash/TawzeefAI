@@ -6,5 +6,4 @@ __pycache__
 .git
 dev.db
 .llm_cache
-data/cvs/files
 data/bias

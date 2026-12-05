@@ -79,6 +79,9 @@ EN_ALIASES = {
     "complain": "grievance complaint", "complaint": "grievance complaint", "fired": "termination disciplinary",
     "carry": "carried over", "unused": "unused carried", "deadline": "within days submitted", "reimbursed": "reimbursement expense",
     "remote": "remotely remote", "wfh": "remote", "boss": "manager", "sick": "sick medical", "baby": "maternity paternity birth",
+    "vacation": "annual leave", "vacations": "annual leave", "pto": "annual leave", "holiday": "annual leave public holiday",
+    "holidays": "annual leave public holiday", "notice": "notice period", "quit": "resignation notice", "dismissed": "dismissal disciplinary",
+    "suspend": "suspension", "suspended": "suspension", "goals": "goal", "bonus": "annual bonus", "payday": "pay cycle salary",
 }
 
 

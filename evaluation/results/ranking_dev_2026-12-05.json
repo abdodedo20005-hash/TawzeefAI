@@ -2,12 +2,12 @@
   {
     "case_id": "rank_01",
     "passed": true,
-    "spearman": 1.0,
+    "spearman": 0.8,
     "actual": [
       "cv_001",
       "cv_002",
-      "cv_003",
-      "cv_004"
+      "cv_004",
+      "cv_003"
     ],
     "expected": [
       "cv_001",

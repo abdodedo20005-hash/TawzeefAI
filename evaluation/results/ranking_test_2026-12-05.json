@@ -1,14 +1,14 @@
 [
   {
     "case_id": "rank_07",
-    "passed": true,
-    "spearman": 1.0,
+    "passed": false,
+    "spearman": 0.8,
     "actual": [
-      "cv_005",
       "cv_006",
+      "cv_005",
       "cv_007",
-      "cv_008",
-      "cv_009"
+      "cv_009",
+      "cv_008"
     ],
     "expected": [
       "cv_005",
@@ -20,12 +20,12 @@
   },
   {
     "case_id": "rank_08",
-    "passed": false,
-    "spearman": 0.7,
+    "passed": true,
+    "spearman": 0.9,
     "actual": [
       "cv_017",
-      "cv_020",
       "cv_018",
+      "cv_020",
       "cv_019",
       "cv_021"
     ],
@@ -40,12 +40,12 @@
   {
     "case_id": "rank_09",
     "passed": true,
-    "spearman": 0.9,
+    "spearman": 1.0,
     "actual": [
       "cv_029",
       "cv_030",
-      "cv_032",
       "cv_031",
+      "cv_032",
       "cv_033"
     ],
     "expected": [
@@ -58,13 +58,13 @@
   },
   {
     "case_id": "rank_10",
-    "passed": false,
-    "spearman": 0.6,
+    "passed": true,
+    "spearman": 0.9,
     "actual": [
       "cv_041",
-      "cv_044",
       "cv_043",
       "cv_042",
+      "cv_044",
       "cv_045"
     ],
     "expected": [
@@ -97,12 +97,12 @@
   {
     "case_id": "rank_12",
     "passed": true,
-    "spearman": 0.9,
+    "spearman": 1.0,
     "actual": [
       "cv_065",
       "cv_066",
-      "cv_068",
       "cv_067",
+      "cv_068",
       "cv_069"
     ],
     "expected": [
@@ -115,11 +115,11 @@
   },
   {
     "case_id": "rank_13",
-    "passed": true,
-    "spearman": 1.0,
+    "passed": false,
+    "spearman": 0.8,
     "actual": [
-      "cv_005",
       "cv_006",
+      "cv_005",
       "cv_007",
       "cv_008"
     ],
@@ -132,11 +132,11 @@
   },
   {
     "case_id": "rank_14",
-    "passed": false,
-    "spearman": 0.4,
+    "passed": true,
+    "spearman": 0.8,
     "actual": [
-      "cv_020",
       "cv_018",
+      "cv_020",
       "cv_019",
       "cv_021"
     ],
