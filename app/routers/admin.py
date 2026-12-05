@@ -57,6 +57,8 @@ def evaluations(user: Annotated[User, Depends(require_role("hr", "admin"))]):
         if isinstance(payload, dict) and "results" in payload:
             entry["meta"] = payload.get("meta", {})
             entry["table"] = payload["results"]
+            if isinstance(payload.get("summary"), dict):  # e.g. cost_latency_*.json: totals above the per-CV rows
+                entry["summary"] = payload["summary"]
         elif isinstance(payload, dict) and "summary" in payload:
             entry["summary"] = payload["summary"]
         elif isinstance(payload, list):

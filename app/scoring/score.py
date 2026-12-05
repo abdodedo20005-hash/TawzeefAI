@@ -11,6 +11,8 @@ CONFIG = json.loads((ROOT / "data/config/scoring_config.json").read_text(encodin
 # tuned on the dev split and read from the config so a change is a documented number, not a hidden constant
 LISTED_CREDIT = CONFIG.get("listed_credit", 0.5)
 MISSING_PENALTY = CONFIG.get("missing_mandatory_penalty", 15.0)
+SEMANTIC_MATCHING = CONFIG.get("semantic_matching", False)
+SEMANTIC_THRESHOLD = CONFIG.get("semantic_match_threshold", 0.75)
 
 
 def _contains(text: str, term: str) -> bool:
@@ -26,6 +28,37 @@ def _evidence_text(cv: MaskedCV) -> list[str]:
     for experience in cv.experience:
         texts.extend(experience.bullets)
     return [text for text in texts if text]
+
+
+def _semantic_quote(cv: MaskedCV, names: list[str]) -> tuple[str | None, bool]:
+    """A CV line that means the skill without naming it ("built recommendation models" for machine learning).
+
+    Off unless `semantic_matching` is true in scoring_config.json: it is measured on the dev split before it is turned on,
+    and with FAKE_EMBEDDINGS the vectors are a hashed bag of words, so the gain there is limited to shared words.
+    """
+    if not SEMANTIC_MATCHING:
+        return None, False
+    from app.embeddings import cosine, embed
+
+    evidence = _evidence_text(cv)
+    lines = evidence + [skill for skill in cv.skills if skill]
+    if not lines:
+        return None, False
+    vectors = embed([*names, *lines])
+    name_vectors, line_vectors = vectors[:len(names)], vectors[len(names):]
+    best_score, best_index = 0.0, -1
+    for index, line_vector in enumerate(line_vectors):
+        for name_vector in name_vectors:
+            score = cosine(name_vector, line_vector)
+            if score > best_score:
+                best_score, best_index = score, index
+    if best_index < 0 or best_score < SEMANTIC_THRESHOLD:
+        return None, False
+    line = lines[best_index]
+    in_evidence = best_index < len(evidence)
+    if line not in cv.raw_text:
+        return None, False
+    return line, in_evidence
 
 
 def _skill_credit(cv: MaskedCV, spec: dict) -> tuple[float, str | None, bool]:
@@ -44,6 +77,9 @@ def _skill_credit(cv: MaskedCV, spec: dict) -> tuple[float, str | None, bool]:
             if m:
                 return LISTED_CREDIT, m.group(0), False
         return LISTED_CREDIT, None, False  # honest: credit without a quote rather than a meaningless one-character "evidence"
+    quote, in_evidence = _semantic_quote(cv, names)
+    if quote:
+        return LISTED_CREDIT, quote, in_evidence
     return 0.0, None, False
 
 

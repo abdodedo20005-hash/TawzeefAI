@@ -2,6 +2,39 @@
 
 Newest first. Versions follow the app version in `app/main.py`.
 
+## 0.3.0 - 2026-12-05
+
+### Policy corpus and a grounded policy assistant
+- 12 HR policy documents under `data/knowledge/policy/` (handbook, leave and attendance, remote and hybrid, expenses and travel,
+  code of conduct, benefits and insurance, performance and promotion, grievance and discipline, resignation and offboarding,
+  data protection, health and safety, IT acceptable use) for a fictional demo employer, with real numbers, conditions,
+  exceptions and contacts.
+- `app/rag/corpus.py`: structure-aware chunking that keeps the heading path (document > section > subsection), never splits a
+  table from its header row and never cuts a paragraph mid-sentence; 181 chunks from the 12 documents.
+- The employee assistant answers only from the policy corpus, cites the exact document and section, answers in the language of
+  the question (Arabic or English) and refuses cleanly when the policy does not cover the topic.
+- `evaluation/run_policy.py` + `evaluation/data/policy_questions.json`: 97 questions (85 answerable across 13 areas, 12
+  deliberately unanswerable). Production setting: answer accuracy 0.800, citation accuracy 0.824, refusal 0.917 (fake
+  embeddings; re-run with real embeddings for the true numbers).
+- New tests: `tests/rag/test_corpus.py` (chunking and citation structure, every banked question points at a real section) and
+  `tests/rag/test_policy_answers.py` (sampled answers, refusals, and a quality gate so a regression fails the suite).
+
+### Scoring
+- Rubric v3: weights must_have 45, experience 20, nice_to_have 10, projects 20, education 5 (was 40/20/15/15/10). Ranking on
+  the test split: 8/10 (was 7/10), dev 6/6.
+- Listed-only credit and the missing-mandatory penalty moved into `scoring_config.json` so they are documented numbers.
+- Optional semantic skill matching behind `semantic_matching`; measured on dev at thresholds 0.75/0.60/0.50 and left off because
+  it did not improve the ranking.
+
+### Security review (F6)
+- `tests/test_security_review.py`: every route in the OpenAPI schema requires a token, a role matrix over all routes, object-level
+  checks for every application route, a 6 MB upload refused with `too_large`, and a committed-secrets scan.
+- `scripts/secrets_scan.py`, wired into CI.
+
+### Evaluation page
+- `python -m evaluation.run_cost` records latency per stage, estimated tokens and estimated cost per CV, and the System page
+  shows the run next to the other evaluation results.
+
 ## 0.2.0 - 2026-12-05
 
 ### New web UI (Streamlit removed)
