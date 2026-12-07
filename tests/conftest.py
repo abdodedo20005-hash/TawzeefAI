@@ -23,7 +23,11 @@ from app.models import Base  # noqa: E402
 
 PASSWORD = "TestPass123!"
 on_postgres = engine.dialect.name == "postgresql"
-needs_postgres = pytest.mark.skipif(not on_postgres, reason="needs TEST_DATABASE_URL pointing to PostgreSQL")
+needs_postgres = pytest.mark.skipif(
+    not on_postgres,
+    reason=("PostgreSQL-only test: set TEST_DATABASE_URL=postgresql+psycopg://tawzeef:PASSWORD@localhost:5432/tawzeefai "
+            "(docker compose up -d db) to run it; CI runs it against pgvector/pgvector:pg16"),
+)
 
 
 @pytest.fixture()

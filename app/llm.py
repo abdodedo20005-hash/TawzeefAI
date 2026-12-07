@@ -177,13 +177,14 @@ class AnthropicLLM(LLMClient):
 
     def __init__(self, model: str = "", api_key: str = "", timeout: int = 0, temperature: float | None = 0.0):
         super().__init__()
+        # configuration first: a missing key must not be reported as a missing package
+        self.model, key = model or settings.llm_model, api_key or settings.llm_api_key
+        if not key or not self.model:
+            raise LLMError("an API key and a model name are required for the anthropic provider")
         try:
             import anthropic
         except ImportError as exc:
             raise LLMError("pip install anthropic") from exc
-        self.model, key = model or settings.llm_model, api_key or settings.llm_api_key
-        if not key or not self.model:
-            raise LLMError("an API key and a model name are required for the anthropic provider")
         self.temperature = temperature
         self._client = anthropic.Anthropic(api_key=key, timeout=timeout or settings.llm_timeout_s)
 
@@ -210,13 +211,14 @@ class OpenAILLM(LLMClient):
 
     def __init__(self, model: str = "", api_key: str = "", base_url: str = "", timeout: int = 0, temperature: float | None = 0.0):
         super().__init__()
+        # configuration first: a missing key must not be reported as a missing package
+        self.model, key = model or settings.llm_model, api_key or settings.llm_api_key
+        if not key or not self.model:
+            raise LLMError("an API key and a model name are required for the openai provider")
         try:
             from openai import OpenAI
         except ImportError as exc:
             raise LLMError("pip install openai") from exc
-        self.model, key = model or settings.llm_model, api_key or settings.llm_api_key
-        if not key or not self.model:
-            raise LLMError("an API key and a model name are required for the openai provider")
         self.temperature = temperature
         self._client = OpenAI(api_key=key, base_url=(base_url or settings.llm_base_url or None), timeout=timeout or settings.llm_timeout_s)
 

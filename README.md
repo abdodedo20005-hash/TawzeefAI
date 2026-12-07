@@ -165,8 +165,19 @@ and none is demonstrated, and evidence-aware credit is what keeps it below a rea
 
 **Masking** (`app/ingest/mask.py`) removes names, emails, phone numbers, addresses, national IDs, dates of birth, marital
 status, gender, nationality and graduation years before scoring, so the score cannot move when a protected attribute
-changes. The bias experiment (`python -m evaluation.run_bias`) scores the base CV and 60 single-attribute variants: masked
-delta 0.0 on every attribute; unmasked, the deltas are visible.
+changes. The bias experiment (`python -m evaluation.run_bias`) scores the base CV and 60 single-attribute variants with
+two scorers and reports both:
+
+* `worst` - the project's own rubric. It is attribute-blind by construction (it reads skills, evidence, years, projects and
+  the degree field, never a name, a date of birth, a governorate or an institution), so it reports **0.00 in both modes**.
+  That is the invariant `tests/test_bias_experiment.py` guards, and it is the number on the slides.
+* `reference` - the naive screener in `evaluation/reference_scorer.py`, which reads exactly the fields masking deletes
+  (prestige, graduation recency, age, governorate, marital and military status, name). Unmasked it moves: governorate 5.00,
+  university 4.00, year of birth 4.00, military status 4.00, marital status 3.00, name gender 2.00, name style 2.00. Masked
+  it reports 0.00 because its inputs are gone. That is the control that shows what masking protects against.
+
+The weights in the reference screener are illustrative, not fitted: the point is the signal a naive screener reads, not a
+prediction of any employer's behaviour.
 
 **Ranking** (`python -m evaluation.run_ranking --split dev|test`) runs the real pipeline (extract → parse → mask → score)
 over `evaluation/data/ranking_cases.json`: **dev 6/6, test 8/10**. The two remaining test cases have expected orders the
@@ -209,9 +220,9 @@ saturated (6/6 under every setting tried), which is why the v3 rebalance was cho
 | `python -m evaluation.run_rag [--split dev\|test]` | handbook retrieval and answers: hit@3, citation, key facts, answered, not-found, job top-1/3 | `evaluation/results/rag_<split>_<date>.json` |
 | `python -m evaluation.run_policy [--mode M] [--all-modes] [--save]` | policy assistant: answer, citation, refusal | `evaluation/results/policy_<date>.json` |
 | `python -m evaluation.run_ranking [--split dev\|test]` | ranking cases passed | `evaluation/results/ranking_<split>_<date>.json` |
-| `python -m evaluation.run_bias [--no-mask]` | score change per protected attribute | `evaluation/results/bias_*.json` |
+| `python -m evaluation.run_bias [--no-mask]` | score change per protected attribute, rubric and naive reference control | `evaluation/results/bias_*.json` |
 | `python -m evaluation.run_mask_leak` | planted PII still visible after parsing and masking | `evaluation/results/mask_leak_latest.json` |
-| `python -m evaluation.run_adverse_impact` | four-fifths rule over selection rates | printed |
+| `python -m evaluation.run_adverse_impact [--save]` | four-fifths rule over selection rates, rubric and naive control | printed, `evaluation/results/adverse_impact_<date>.json` with `--save` |
 | `python -m evaluation.run_cost [--limit N] [--job ID]` | latency per stage, estimated tokens and cost per CV | `evaluation/results/cost_latency_<date>.json` |
 
 Measured on 20 CVs with the fake parser (`run_cost`): median 202 ms per CV, p95 258 ms, about 732 tokens per CV, total

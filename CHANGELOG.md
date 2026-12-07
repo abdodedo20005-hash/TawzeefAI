@@ -2,6 +2,31 @@
 
 Newest first. Versions follow the app version in `app/main.py`.
 
+## 0.3.1 - 2026-12-07
+
+### Code review: the bias control, the skipped tests, and small defects
+- `evaluation/reference_scorer.py` (new): the unmasked control the bias experiment was missing. The project rubric never
+  moves (attribute-blind by construction), so `run_bias --no-mask` could only ever report 0.00; the naive reference
+  screener reads the fields masking deletes and shows the deltas (2.00-5.00 per attribute) while staying at 0.00 masked.
+  `run_bias` now reports both scorers and keeps the old `worst` shape.
+- `evaluation/run_adverse_impact.py`: had no entry point and printed nothing; it now reports selection rates and the
+  four-fifths ratio for the rubric and the naive control, with `--save`.
+- `app/llm.py`: `AnthropicLLM`/`OpenAILLM` validate the key and model before importing the optional SDK, so a missing key
+  is reported as a missing key. `tests/test_llm_fallback.py` no longer needs `anthropic` installed to check that.
+- The two PostgreSQL-only tests now say how to run them (TEST_DATABASE_URL + `docker compose up -d db`) instead of a bare
+  skip; CI already runs them against `pgvector/pgvector:pg16`.
+- Removed a duplicated import (`app/ingest/service.py`) and a dead assignment (`app/rag/corpus.py`).
+- `scripts/secrets_scan.py` scans what git would commit (tracked + untracked-but-not-ignored, via
+  `git ls-files --cached --others --exclude-standard`) instead of every file on disk. A real key in the local
+  `.env` is gitignored and was never committed, but the old walk flagged it, so the security-review test failed on
+  any machine with a working `.env`. A key pasted into a source file is still caught, and without a git work tree
+  the scan falls back to walking the directory.
+- `tests/test_bias_experiment.py` (new): locks the invariants (rubric 0.00 in both modes, control 0.00 only when masked).
+- Found but NOT applied here, because it changes the published ranking number (8/10 -> 7/10) and needs the rubric
+  re-tuned on dev: the dev-only parser drops the whole education block of 32 of the 43 Arabic/mixed CVs, drops project
+  bullets that wrap across PDF lines, and `score._contains` uses word boundaries that count Arabic letters, so a skill
+  glued to an Arabic word matches nothing. Patch and measurements on branch `review/deep-parser-and-scoring-fixes`.
+
 ## 0.3.0 - 2026-12-05
 
 ### Policy corpus and a grounded policy assistant

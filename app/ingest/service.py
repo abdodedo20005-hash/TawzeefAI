@@ -17,7 +17,6 @@ from app.ingest.mask import mask_pii
 from app.ingest.parse import parse_cv
 from app.ingest.validate import validate_file
 from app.ingest.fake_detector import detect_fake_cv
-from app.ingest.fake_detector import detect_fake_cv
 from app.llm import LLMError
 from app.models import Application, CandidateProfile, StatusHistory, User
 from app.status import can_transition

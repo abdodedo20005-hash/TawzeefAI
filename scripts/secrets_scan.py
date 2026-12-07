@@ -5,8 +5,14 @@ leaked key fails the suite, and CI runs the script so it fails the build too.
 
 Only high-signal patterns are matched (provider key shapes and private-key blocks), and placeholders in `.env.example`
 are allowed by design. A hit is a finding, not a guess: the output names the file and line, never the value.
+
+The scan covers exactly what git would commit: tracked files plus untracked files that are not ignored. That is the
+question the test asks ("is a secret about to be committed?"), and it is why a real key in the local `.env` - which
+.gitignore keeps out of every commit - is not a finding. Without a git work tree (a plain unzip of the project) the
+scan falls back to walking the directory, so a key pasted into a source file is still caught.
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -27,9 +33,28 @@ PATTERNS = {
 ALLOWED_PLACEHOLDERS = ("your-", "change-me", "example", "xxx", "<", "${", "...")
 
 
+def _git_files(root: Path) -> list[Path] | None:
+    """What git would commit: tracked files plus untracked files that are not ignored.
+
+    `git ls-files --cached --others --exclude-standard` applies the repository's own ignore rules (.gitignore,
+    .git/info/exclude, core.excludesFile), so the scan never has to keep a copy of them. Returns None when `root`
+    is not a git work tree (or git is not installed), and the caller falls back to walking the directory.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            capture_output=True, check=True, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return [root / name for name in result.stdout.decode("utf-8", "ignore").split("\0") if name]
+
+
 def _candidate_files(root: Path = ROOT):
-    for path in root.rglob("*"):
-        if any(part in SKIP_DIRS for part in path.parts):
+    listed = _git_files(root)
+    paths = listed if listed is not None else sorted(root.rglob("*"))
+    for path in paths:
+        if any(part in SKIP_DIRS for part in path.relative_to(root).parts):
             continue
         if not path.is_file() or path.suffix.lower() in SKIP_SUFFIXES:
             continue

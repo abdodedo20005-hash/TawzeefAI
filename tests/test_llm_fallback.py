@@ -65,6 +65,6 @@ def test_get_llm_builds_a_fallback_chain_from_settings(monkeypatch):
 
 
 def test_missing_key_is_reported(monkeypatch):
-    pytest.importorskip("anthropic")
+    # no importorskip: build_client validates the key before it imports the optional SDK, so this runs everywhere
     with pytest.raises(LLMError, match="API key"):
         build_client("anthropic", model="claude-haiku-5-5", api_key="")

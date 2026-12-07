@@ -107,7 +107,6 @@ def parse_document(path: Path) -> list[ChunkData]:
                 stack = [heading]
             else:
                 stack = stack[:1] + [heading]
-            current_level = level
             continue
         if stripped.startswith(">"):
             # the "fictional demo employer" note is metadata, not policy content: keep it out of retrieval

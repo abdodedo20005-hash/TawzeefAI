@@ -28,6 +28,7 @@ Last refreshed: 2026-12-05. Run `python manage.py status` for the live picture.
 - 2026-11-28: B1/B2/B3 complete: deterministic alias-aware scoring, five-part rubric, verified evidence, and missing-must-have flags.
 - 2026-11-28: B5 approved ranking cases; DEV passed 6/6, TEST reached 6/10 and remains below the 8/10 target.
 - 2026-11-28: B6 complete: masked and unmasked bias runs produced 0.00 maximum score change for every tested attribute.
+- 2026-12-07: B6 corrected. The 0.00 was real for the rubric (it is attribute-blind) but the README claimed unmasked deltas were visible, and no scorer in the run could produce one. `evaluation/reference_scorer.py` is the missing control: unmasked it shows 2.00-5.00 per attribute, masked 0.00 because its inputs are deleted. `tests/test_bias_experiment.py` locks both invariants.
 - 2026-11-28: B7/B8/B9 complete: HR scoring/ranking/compare endpoints, approve/reject decisions, and Streamlit ranking UI are implemented and tested.
 - 2026-11-28: C1 complete: handbook PDF and 50-question QA dataset build successfully.
 - 2026-11-28: C4/C6 complete: chunk-grounded answer fallback, policy/job ask endpoints, chat UI, and RBAC tests are implemented.
