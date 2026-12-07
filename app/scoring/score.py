@@ -16,7 +16,13 @@ SEMANTIC_THRESHOLD = CONFIG.get("semantic_match_threshold", 0.75)
 
 
 def _contains(text: str, term: str) -> bool:
-    return bool(re.search(rf"(?<![\w]){re.escape(term)}(?![\w])", text, re.IGNORECASE))
+    """Whole-word match with ASCII-only boundaries.
+
+    `\w` includes Arabic letters, so a skill written straight after an Arabic word ("باستخدامPython") used to
+    match nothing and an Arabic CV lost credit for skills it clearly demonstrated. The parser already uses
+    ASCII-only boundaries for the same reason (see app/ingest/fake_parser.py::_skills).
+    """
+    return bool(re.search(rf"(?<![A-Za-z0-9_]){re.escape(term)}(?![A-Za-z0-9_])", text, re.IGNORECASE))
 
 
 def _skill_names(spec: dict) -> list[str]:
@@ -119,8 +125,12 @@ def _projects_score(cv: MaskedCV, job: dict) -> tuple[float, list[EvidenceItem]]
     terms = [name for spec in job.get("must_have", []) + job.get("nice_to_have", []) for name in _skill_names(spec)]
     projects = list(cv.projects)
     if not projects:
+        # the fallback reads raw lines, so it must not pick up an experience bullet: that line already earned credit
+        # under the experience criterion, and counting it twice inflates a CV that has no Projects section at all
+        experience_lines = {bullet.strip() for exp in cv.experience for bullet in (exp.bullets or [])}
         projects = [line.strip("•- ").strip() for line in cv.raw_text.splitlines()
-                    if "project" in line.lower() or ("•" in line and any(_contains(line, term) for term in terms))]
+                    if line.strip("•- ").strip() not in experience_lines
+                    and ("project" in line.lower() or ("•" in line and any(_contains(line, term) for term in terms)))]
     relevant = sum(1 for project in projects if any(_contains(project, term) for term in terms))
     evidence = [EvidenceItem(criterion="projects", quote=project)
                 for project in projects if project in cv.raw_text
