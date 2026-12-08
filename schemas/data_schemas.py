@@ -48,6 +48,7 @@ class ScoringConfig(BaseModel):
     shortlist_threshold: float = Field(ge=0, le=100)
     semantic_match_threshold: float = Field(gt=0, le=1)
     rules: dict[str, str]
+    missing_must_have_cap: float | None = Field(default=None, ge=0, le=100)
     notes: str = ""
 
     @model_validator(mode="after")

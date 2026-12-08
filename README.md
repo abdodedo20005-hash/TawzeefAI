@@ -232,6 +232,9 @@ an invoice. The System page shows the latest run as a card with the per-CV table
 
 ## 8. Setup
 
+**Python 3.12 (64-bit) is required.** It is what the Dockerfile (`python:3.12-slim`) and CI use, and it is the
+interpreter the suite was last run against. Build the venv below with it; do not use a newer major release.
+
 ```bash
 python -m venv .venv
 .venv\Scripts\activate            # Windows;  source .venv/bin/activate on Linux/macOS

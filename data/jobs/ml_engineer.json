@@ -46,11 +46,22 @@
     {
       "skill": "MLOps and Model Deployment",
       "aliases": [
-        "Docker",
         "MLflow",
+        "model registry",
         "model serving",
-        "FastAPI",
-        "CI/CD for ML"
+        "experiment tracking",
+        "CI/CD for ML",
+        "REST",
+        "gRPC"
+      ],
+      "mandatory": true
+    },
+    {
+      "skill": "Cloud Platforms",
+      "aliases": [
+        "AWS",
+        "GCP",
+        "Azure"
       ],
       "mandatory": true
     },
@@ -61,14 +72,15 @@
         "GitLab",
         "version control"
       ],
-      "mandatory": false
+      "mandatory": true
     }
   ],
   "responsibilities": [
     "Package trained models into reliable APIs and batch pipelines",
     "Build training and deployment pipelines with experiment tracking and monitoring",
     "Optimize model latency, memory and cost in production",
-    "Work with data scientists to turn research prototypes into maintained services"
+    "Work with data scientists to turn research prototypes into maintained services",
+    "Containerize and deploy models on a major cloud, with monitoring and alerting in production"
   ],
   "confusable_with": [
     "ai_engineer",
@@ -78,21 +90,23 @@
     "data_scientist",
     "mlops_engineer"
   ],
-  "description_text": "We are looking for a Machine Learning Engineer to take models from notebooks to production. You will containerize and serve models behind APIs, build automated training and deployment pipelines, track experiments, monitor drift and performance, and keep services fast and cost-efficient. You should be comfortable with deep learning frameworks and with software engineering practices such as testing, version control and CI/CD. Unlike the Data Scientist role, the emphasis here is on deployment, reliability and MLOps rather than on statistical analysis and experiment design.",
+  "description_text": "We are looking for a Machine Learning Engineer to take models from notebooks to production. You will containerize and serve models behind APIs, build automated training and deployment pipelines, track experiments, monitor drift and performance, and keep services fast and cost-efficient. You should be comfortable with deep learning frameworks and with software engineering practices such as testing, version control and CI/CD. Unlike the Data Scientist role, the emphasis here is on deployment, reliability and MLOps rather than on statistical analysis and experiment design. The posting treats deployment as the core of the role: hands-on experience with at least one major cloud, containers and Kubernetes, MLOps practice such as a model registry and experiment tracking, and version control with Git are requirements, not extras.",
   "nice_to_have": [
     {
-      "skill": "Kubernetes",
+      "skill": "Containers and Kubernetes",
       "aliases": [
+        "Docker",
+        "containerization",
+        "Kubernetes",
         "K8s"
       ],
       "mandatory": false
     },
     {
-      "skill": "Cloud Platforms",
+      "skill": "Kubernetes Orchestration",
       "aliases": [
-        "AWS",
-        "GCP",
-        "Azure"
+        "K8s",
+        "Helm"
       ],
       "mandatory": false
     },
@@ -111,6 +125,15 @@
       "aliases": [
         "Spark",
         "Airflow"
+      ],
+      "mandatory": false
+    },
+    {
+      "skill": "Monitoring and Alerting",
+      "aliases": [
+        "monitoring",
+        "alerting",
+        "observability"
       ],
       "mandatory": false
     }

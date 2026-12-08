@@ -11,12 +11,31 @@ CONFIG = json.loads((ROOT / "data/config/scoring_config.json").read_text(encodin
 # tuned on the dev split and read from the config so a change is a documented number, not a hidden constant
 LISTED_CREDIT = CONFIG.get("listed_credit", 0.5)
 MISSING_PENALTY = CONFIG.get("missing_mandatory_penalty", 15.0)
+# A CV missing a mandatory skill can never reach the shortlist, but it keeps a ranking position among the
+# candidates who are also missing one. Absent from the config, no ceiling is applied.
+MISSING_CAP = CONFIG.get("missing_must_have_cap")
 SEMANTIC_MATCHING = CONFIG.get("semantic_matching", False)
 SEMANTIC_THRESHOLD = CONFIG.get("semantic_match_threshold", 0.75)
+# Optional second weight set for roles that ask for little or no experience: a fresh graduate has no years to show, so
+# demonstrated project work carries more of the score there. Absent from the config, every job uses `weights`.
+WEIGHTS_FRESH = CONFIG.get("weights_fresh")
+FRESH_MAX_YEARS = CONFIG.get("fresh_max_years", 1)
+# credit for a skill demonstrated in a project rather than in a job, and whether a role's title counts as relevant
+# experience when it shares a word with the posting's role. Both default to today's behaviour.
+PROJECT_CREDIT = CONFIG.get("project_credit", 1.0)
+TITLE_WORD_MATCHING = CONFIG.get("title_word_matching", False)
+TITLE_STOPWORDS = {"senior", "junior", "mid", "level", "lead", "principal"}
+
+
+def weights_for(job: dict) -> dict:
+    """The weight set this job is scored with. Config-driven, so a change is a documented number, not a hidden branch."""
+    if WEIGHTS_FRESH and job.get("min_years", 0) <= FRESH_MAX_YEARS:
+        return WEIGHTS_FRESH
+    return CONFIG["weights"]
 
 
 def _contains(text: str, term: str) -> bool:
-    """Whole-word match with ASCII-only boundaries.
+    r"""Whole-word match with ASCII-only boundaries.
 
     `\w` includes Arabic letters, so a skill written straight after an Arabic word ("باستخدامPython") used to
     match nothing and an Arabic CV lost credit for skills it clearly demonstrated. The parser already uses
@@ -67,12 +86,19 @@ def _semantic_quote(cv: MaskedCV, names: list[str]) -> tuple[str | None, bool]:
     return line, in_evidence
 
 
+def _experience_text(cv: MaskedCV) -> list[str]:
+    return [bullet for experience in cv.experience for bullet in (experience.bullets or []) if bullet]
+
+
 def _skill_credit(cv: MaskedCV, spec: dict) -> tuple[float, str | None, bool]:
     names = _skill_names(spec)
-    if any(_contains(text, name) for text in _evidence_text(cv) for name in names):
-        for text in _evidence_text(cv):
-            if any(_contains(text, name) for name in names) and text in cv.raw_text:
-                return 1.0, text, True
+    # work evidence first: a skill used in a job outranks the same skill used in a course project
+    for text in _experience_text(cv):
+        if any(_contains(text, name) for name in names) and text in cv.raw_text:
+            return 1.0, text, True
+    for text in cv.projects:
+        if any(_contains(text, name) for name in names) and text in cv.raw_text:
+            return PROJECT_CREDIT, text, True
     listed = any(_contains(" ".join(cv.skills), name) for name in names)
     if listed:
         for skill in cv.skills:
@@ -104,9 +130,22 @@ def _skill_score(cv: MaskedCV, specs: list[dict], criterion: str) -> tuple[float
     return sum(credits) / len(credits), evidence, flags
 
 
+def _role_terms(job: dict) -> list[str]:
+    """Words that make a role relevant to this posting: the role template ("backend_developer") and the title, minus
+    generic seniority words that appear on almost every CV."""
+    words = []
+    for source in (str(job.get("role") or job.get("role_template") or job.get("job_id") or ""), job.get("title", "")):
+        for word in re.split(r"[^A-Za-z]+", source):
+            if len(word) >= 4 and word.lower() not in TITLE_STOPWORDS:
+                words.append(word)
+    return words
+
+
 def _experience_score(cv: MaskedCV, job: dict) -> tuple[float, list[EvidenceItem]]:
     terms = [name for spec in job.get("must_have", []) + job.get("nice_to_have", []) for name in _skill_names(spec)]
     terms.append(job.get("title", ""))
+    if TITLE_WORD_MATCHING:
+        terms.extend(_role_terms(job))
     terms.extend(job.get("responsibilities", []))
     relevant_years = 0
     evidence = []
@@ -158,7 +197,7 @@ def _education_score(cv: MaskedCV, job: dict) -> tuple[float, list[EvidenceItem]
 
 
 def score_candidate(cv: MaskedCV, job: dict) -> ScoreResult:
-    weights = CONFIG["weights"]
+    weights = weights_for(job)
     must_score, must_evidence, flags = _skill_score(cv, job.get("must_have", []), "must_have")
     nice_score, nice_evidence, _ = _skill_score(cv, job.get("nice_to_have", []), "nice_to_have")
     experience_score, experience_evidence = _experience_score(cv, job)
@@ -171,8 +210,14 @@ def score_candidate(cv: MaskedCV, job: dict) -> ScoreResult:
         "projects": round(projects_score * weights["projects"], 2),
         "education": round(education_score * weights["education"], 2),
     }
-    missing_penalty = MISSING_PENALTY * len([flag for flag in flags if flag.startswith("missing_must_have:")])
+    missing = [flag for flag in flags if flag.startswith("missing_must_have:")]
+    missing_penalty = MISSING_PENALTY * len(missing)
     total = round(min(100.0, max(0.0, sum(breakdown.values()) - missing_penalty)), 2)
+    # a missing mandatory skill is a ceiling, not a veto: the candidate cannot clear the shortlist, and stays
+    # ordered against the other candidates who are also missing one
+    if missing and MISSING_CAP is not None and total > float(MISSING_CAP):
+        total = round(float(MISSING_CAP), 2)
+        flags = [*flags, f"capped_at:{MISSING_CAP:g}"]
     evidence = must_evidence + nice_evidence + experience_evidence + projects_evidence + education_evidence
     evidence = [item for item in evidence if item.quote in cv.raw_text]
     return ScoreResult(total=total, breakdown=breakdown, evidence=evidence,
