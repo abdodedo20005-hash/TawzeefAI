@@ -20,8 +20,8 @@ sys.path.insert(0, str(ROOT))
 from scripts.secrets_scan import scan  # noqa: E402
 
 PASSWORD = "TestPass123!"
-PUBLIC = {("post", "/auth/login"), ("post", "/auth/register"), ("get", "/health")}
-PARAMS = {"application_id": "1", "job_id": "data_analyst"}
+PUBLIC = {("post", "/auth/login"), ("post", "/auth/register"), ("get", "/auth/config"), ("get", "/health")}
+PARAMS = {"application_id": "1", "job_id": "data_analyst", "user_id": "1"}
 
 
 def _path(template: str) -> str:
@@ -61,6 +61,7 @@ def test_a_bad_token_is_refused_everywhere():
 # (method, path, body, roles that must be allowed). Everyone else must get 403.
 MATRIX = [
     ("get", "/auth/me", None, {"candidate", "employee", "hr", "admin"}),
+    ("get", "/auth/profile", None, {"candidate", "employee", "hr", "admin"}),
     ("get", "/jobs", None, {"candidate", "employee", "hr", "admin"}),
     ("post", "/policy/ask", {"question": "annual leave"}, {"employee", "hr", "admin"}),
     ("post", "/jobs/ask", {"question": "OpenCV"}, {"candidate", "employee", "hr", "admin"}),
@@ -71,6 +72,7 @@ MATRIX = [
     ("get", "/hr/audit", None, {"hr", "admin"}),
     ("get", "/admin/ping", None, {"admin"}),
     ("get", "/admin/users", None, {"admin"}),
+    ("patch", "/admin/users/{user_id}/role", {"role": "candidate"}, {"admin"}),
     ("get", "/admin/evaluations", None, {"hr", "admin"}),
     ("get", "/admin/rag/status", None, {"hr", "admin"}),
     ("post", "/admin/rag/reindex", None, {"admin"}),
@@ -90,6 +92,7 @@ MATRIX = [
     ("get", "/hr/jobs/{job_id}/ranking", None, {"hr", "admin"}),
     ("get", "/hr/applications/compare", None, {"hr", "admin"}),
     ("post", "/hr/applications/{application_id}/approve", None, {"hr", "admin"}),
+    ("post", "/hr/applications/{application_id}/confirm-hire", None, {"hr", "admin"}),
     ("post", "/hr/applications/{application_id}/reject", {"reason": "not a fit"}, {"hr", "admin"}),
     ("post", "/admin/users", {"email": "new@tawzeef.example.com", "password": "TestPass123!",
                               "role": "employee"}, {"admin"}),

@@ -6,6 +6,7 @@ import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import log_event
@@ -13,6 +14,7 @@ from app.config import settings
 from app.db import get_db
 from app.models import Application, User
 from app.status import HR_ROLES, Role
+from app.supabase_auth import access_token_subject
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 
@@ -21,7 +23,9 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=settings.bcrypt_rounds)).decode()
 
 
-def verify_password(password: str, hashed: str) -> bool:
+def verify_password(password: str, hashed: str | None) -> bool:
+    if hashed is None:
+        return False
     try:
         return bcrypt.checkpw(password.encode(), hashed.encode())
     except ValueError:
@@ -41,8 +45,12 @@ def get_current_user(token: Annotated[str | None, Depends(oauth2_scheme)],
     if not token:
         raise unauthorized
     try:
-        payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-        user = db.get(User, int(payload["sub"]))
+        if settings.use_supabase:
+            subject = access_token_subject(token)
+            user = db.scalar(select(User).where(User.auth_uid == subject))
+        else:
+            payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+            user = db.get(User, int(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized from None
     if user is None or not user.is_active:

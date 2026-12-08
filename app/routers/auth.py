@@ -1,7 +1,7 @@
 import hashlib
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,9 +28,20 @@ def _throttling_enabled() -> bool:
     return settings.app_env != "test"
 
 
+@router.get("/config")
+def browser_config(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    if settings.use_supabase:
+        return {"provider": "supabase", "url": settings.supabase_url,
+                "publishable_key": settings.supabase_publishable_key}
+    return {"provider": "local"}
+
+
 @router.post("/login", response_model=TokenOut)
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request,
           db: Annotated[Session, Depends(get_db)]):
+    if settings.use_supabase:
+        raise HTTPException(410, "Sign in with Supabase Auth")
     email = form.username.strip().lower()
     key = _client_key(email, request)
     if _throttling_enabled():
@@ -57,6 +68,8 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Reques
 @router.post("/register", response_model=UserOut, status_code=201)
 def register(body: RegisterIn, db: Annotated[Session, Depends(get_db)]):
     """Self-registration always creates a *candidate*. Other roles are created by an admin."""
+    if settings.use_supabase:
+        raise HTTPException(410, "Register with Supabase Auth")
     email = body.email.lower()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
@@ -69,5 +82,6 @@ def register(body: RegisterIn, db: Annotated[Session, Depends(get_db)]):
 
 
 @router.get("/me", response_model=UserOut)
+@router.get("/profile", response_model=UserOut)
 def me(user: CurrentUser):
     return user

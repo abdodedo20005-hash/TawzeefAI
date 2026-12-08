@@ -1,5 +1,5 @@
 """Engine, session and database initialisation (tables + PostgreSQL extras)."""
-from sqlalchemy import create_engine, text
+from sqlalchemy import DateTime, Uuid, create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -46,10 +46,33 @@ POSTGRES_EXTRAS = [
 
 def init_db(eng=None) -> None:
     eng = eng or engine
+    if settings.use_supabase:
+        # Hosted schema changes are owned by Supabase migrations. Fail fast on an uninitialized database.
+        with eng.connect() as conn:
+            conn.execute(text("SELECT auth_uid, role_id FROM public.users LIMIT 0"))
+            conn.execute(text("SELECT storage_path FROM public.cvs LIMIT 0"))
+        return
     if eng.dialect.name == "postgresql":
         with eng.begin() as conn:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-    Base.metadata.create_all(eng)
+    with eng.begin() as conn:
+        if eng.dialect.name == "postgresql":
+            conn.execute(text("SELECT pg_advisory_xact_lock(4261208001)"))
+        else:
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
+        Base.metadata.create_all(conn)
+        # Existing standalone development databases predate the Supabase model columns.
+        columns = {column["name"] for column in inspect(conn).get_columns("users")}
+        if "auth_uid" not in columns:
+            uuid_type = Uuid().compile(dialect=conn.dialect)
+            conn.exec_driver_sql(f"ALTER TABLE users ADD COLUMN auth_uid {uuid_type}")
+            conn.exec_driver_sql("CREATE UNIQUE INDEX local_users_auth_uid ON users (auth_uid)")
+        if "role_id" not in columns:
+            conn.exec_driver_sql("ALTER TABLE users ADD COLUMN role_id SMALLINT REFERENCES roles (id)")
+        if "updated_at" not in columns:
+            timestamp_type = DateTime(timezone=True).compile(dialect=conn.dialect)
+            conn.exec_driver_sql(f"ALTER TABLE users ADD COLUMN updated_at {timestamp_type}")
+            conn.exec_driver_sql("UPDATE users SET updated_at = created_at")
     if eng.dialect.name == "postgresql":
         with eng.begin() as conn:
             for stmt in POSTGRES_EXTRAS:

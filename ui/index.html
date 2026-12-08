@@ -49,15 +49,16 @@
     <form id="login-form" class="card auth-card" autocomplete="on">
       <h2 id="auth-title">Sign in</h2>
       <p class="muted" id="auth-sub">Use a demo account or your own candidate account.</p>
-      <label class="field"><span>Email</span><input id="login-email" type="email" name="email" required placeholder="hr@tawzeef.example.com" autocomplete="username" /></label>
+      <label class="field" id="login-email-field"><span>Email</span><input id="login-email" type="email" name="email" required placeholder="name@example.com" autocomplete="username" /></label>
       <label class="field"><span>Password</span><input id="login-password" type="password" name="password" required placeholder="Your password" autocomplete="current-password" /></label>
       <label class="field hidden" id="login-name-field"><span>Full name</span><input id="login-name" type="text" name="full_name" placeholder="Your full name" autocomplete="name" /></label>
       <p class="form-error hidden" id="login-error"></p>
       <button class="btn primary block" id="login-submit" type="submit">Sign in</button>
-      <div class="auth-switch">
+      <div id="auth-controls" class="auth-switch">
         <span id="auth-switch-text">New here?</span>
         <button type="button" class="link" id="auth-switch">Create a candidate account</button>
       </div>
+      <button type="button" class="link hidden" id="password-reset">Forgot password?</button>
       <div class="demo-accounts" id="demo-accounts">
         <span>Demo accounts (password from <code>SEED_PASSWORD</code>):</span>
         <div class="chips" id="demo-chips"></div>

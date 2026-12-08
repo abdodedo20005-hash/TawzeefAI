@@ -23,6 +23,7 @@ class Status(str, Enum):
     interview = "interview"
     interviewed = "interviewed"
     offer = "offer"
+    hired = "hired"
     rejected = "rejected"
 
 
@@ -32,10 +33,11 @@ TRANSITIONS: dict[str, set[str]] = {
     "parsed": {"screened"},
     "screened": {"shortlisted", "hr_review"},
     "hr_review": {"shortlisted", "rejected"},
-    "shortlisted": {"interview", "rejected"},
-    "interview": {"interviewed", "rejected"},
-    "interviewed": {"offer", "rejected"},
-    "offer": set(),
+    "shortlisted": {"interview", "rejected", "hired"},
+    "interview": {"interviewed", "rejected", "hired"},
+    "interviewed": {"offer", "rejected", "hired"},
+    "offer": {"hired"},
+    "hired": set(),
     "rejected": set(),
 }
 
@@ -44,7 +46,7 @@ def can_transition(old: str, new: str, actor_role: str, reason: str | None = Non
     """Return (allowed, message). Rejection and offers need a human HR/admin; rejection also needs a reason."""
     if new not in TRANSITIONS.get(old, set()):
         return False, f"transition {old} -> {new} is not allowed"
-    if new in ("rejected", "offer") and actor_role not in HR_ROLES:
+    if new in ("rejected", "offer", "hired") and actor_role not in HR_ROLES:
         return False, f"only HR can move a candidate to '{new}'"
     if new == "rejected" and not (reason and reason.strip()):
         return False, "a rejection requires a written reason"

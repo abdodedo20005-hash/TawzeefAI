@@ -4,6 +4,7 @@
 const API = '';
 const TOKEN_KEY = 'tawzeef.token';
 const USER_KEY = 'tawzeef.user';
+let supabase = null;
 
 const state = {
   token: localStorage.getItem(TOKEN_KEY) || '',
@@ -140,11 +141,13 @@ function openModal({ title, subtitle = '', body = '', footer = '', wide = false,
 function saveSession(token, user) {
   state.token = token;
   state.user = user;
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  if (!supabase) {
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+  }
 }
 
-function signOut(silent = false) {
+function clearSession() {
   state.token = '';
   state.user = null;
   state.cache = {};
@@ -152,6 +155,15 @@ function signOut(silent = false) {
   localStorage.removeItem(USER_KEY);
   $('#shell').classList.add('hidden');
   $('#login').classList.remove('hidden');
+}
+
+async function signOut(silent = false) {
+  clearSession();
+  setAuthMode('login');
+  if (supabase) {
+    const { error } = await supabase.auth.signOut(silent ? { scope: 'local' } : {});
+    if (error && !silent) { toast(error.message, 'err'); return; }
+  }
   if (!silent) toast('Signed out.');
 }
 
@@ -167,16 +179,23 @@ let authMode = 'login';
 function setAuthMode(mode) {
   authMode = mode;
   const isRegister = mode === 'register';
-  $('#auth-title').textContent = isRegister ? 'Create your candidate account' : 'Sign in';
+  const recovering = mode === 'recovery';
+  $('#auth-title').textContent = recovering ? 'Set a new password' : (isRegister ? 'Create your candidate account' : 'Sign in');
   $('#auth-sub').textContent = isRegister
     ? 'Candidates can register here. HR and admin accounts are created by an admin.'
-    : 'Use a demo account or your own candidate account.';
+    : (recovering ? 'Enter a new password for your account.' :
+      (supabase ? 'Use your TawzeefAI account.' : 'Use a demo account or your own candidate account.'));
+  $('#login-email-field').classList.toggle('hidden', recovering);
+  $('#login-email').required = !recovering;
   $('#login-name-field').classList.toggle('hidden', !isRegister);
   $('#login-name').required = isRegister;
-  $('#login-submit').textContent = isRegister ? 'Create account' : 'Sign in';
+  $('#login-password').autocomplete = (isRegister || recovering) ? 'new-password' : 'current-password';
+  $('#login-submit').textContent = recovering ? 'Save password' : (isRegister ? 'Create account' : 'Sign in');
   $('#auth-switch-text').textContent = isRegister ? 'Already registered?' : 'New here?';
   $('#auth-switch').textContent = isRegister ? 'Sign in instead' : 'Create a candidate account';
-  $('#demo-accounts').classList.toggle('hidden', isRegister);
+  $('#demo-accounts').classList.toggle('hidden', isRegister || !!supabase);
+  $('#auth-controls').classList.toggle('hidden', recovering);
+  $('#password-reset').classList.toggle('hidden', !supabase || mode !== 'login');
   $('#login-error').classList.add('hidden');
 }
 
@@ -189,6 +208,30 @@ async function submitAuth(event) {
   const button = $('#login-submit');
   button.disabled = true;
   try {
+    if (supabase) {
+      if (authMode === 'recovery') {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        await signOut(true);
+        toast('Password updated. Sign in with your new password.', 'ok');
+        return;
+      }
+      const result = authMode === 'register'
+        ? await supabase.auth.signUp({ email, password, options: {
+          data: { full_name: $('#login-name').value.trim() },
+          emailRedirectTo: location.origin + '/',
+        } })
+        : await supabase.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      if (!result.data.session) {
+        setAuthMode('login');
+        toast('Check your email to confirm your account.', 'ok');
+        return;
+      }
+      saveSession(result.data.session.access_token, null);
+      await bootApp();
+      return;
+    }
     if (authMode === 'register') {
       await api('/auth/register', { method: 'POST', body: { email, password, full_name: $('#login-name').value.trim() } });
       toast('Account created. Signing you in.', 'ok');
@@ -231,6 +274,7 @@ const NAV = {
 
 const TITLES = {
   applications: ['My applications', 'Apply, upload your CV and follow every step of your application.'],
+  cvs: ['CVs', 'View and download private CVs.'],
   jobs: ['Ask about a job', 'Ask what a role needs. Answers come from the job descriptions only.'],
   policy: ['HR policy Q&A', 'Ask about leave, pay, remote work and more. Every answer cites the handbook page.'],
   dashboard: ['Dashboard', 'Screening funnel, volume and time to interview, straight from the database.'],
@@ -241,8 +285,14 @@ const TITLES = {
   system: ['System', 'Search index, evaluation results and configuration health.'],
 };
 
+function navItems(role) {
+  const items = NAV[role] || [];
+  if (!supabase || !['candidate', 'hr', 'admin'].includes(role)) return items;
+  return [...items, { view: 'cvs', label: role === 'candidate' ? 'My CVs' : 'CVs', icon: 'i-file' }];
+}
+
 function renderNav() {
-  const items = NAV[state.user.role] || [];
+  const items = navItems(state.user.role);
   const nav = $('#nav');
   nav.innerHTML = `<div class="nav-label">Workspace</div>` + items.map((item) => `
     <button class="nav-item ${item.view === state.view ? 'active' : ''}" data-view="${item.view}">
@@ -318,14 +368,17 @@ async function bootApp() {
   try {
     user = await api('/auth/me', { quiet: true });
     state.user = user;
-    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    if (!supabase) localStorage.setItem(USER_KEY, JSON.stringify(user));
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return;
+    $('#login-error').textContent = 'Could not load your TawzeefAI profile. Please try again.';
+    $('#login-error').classList.remove('hidden');
+    return;
   }
   $('#login').classList.add('hidden');
   $('#shell').classList.remove('hidden');
   renderNav();
-  const views = (NAV[user.role] || [{ view: 'applications' }]).map((item) => item.view);
+  const views = navItems(user.role).map((item) => item.view);
   const wanted = location.hash.slice(1);
   go(views.includes(wanted) ? wanted : views[0]);
 }
@@ -339,13 +392,99 @@ function initLogin() {
     chip.onclick = () => { $('#login-email').value = chip.dataset.email; $('#login-password').focus(); };
   });
   $('#logout').onclick = () => signOut();
+  $('#password-reset').onclick = async () => {
+    const email = $('#login-email');
+    if (!email.reportValidity()) return;
+    const { error } = await supabase.auth.resetPasswordForEmail(email.value.trim(), {
+      redirectTo: location.origin + '/',
+    });
+    toast(error ? error.message : 'Check your email for the password reset link.', error ? 'err' : 'ok');
+  };
   setAuthMode('login');
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  initLogin();
-  bootApp();
+document.addEventListener('DOMContentLoaded', async () => {
+  $('#login-submit').disabled = true;
+  try {
+    const config = await api('/auth/config');
+    if (config.provider === 'supabase') {
+      clearSession();
+      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.120.0');
+      supabase = createClient(config.url, config.publishable_key);
+      supabase.auth.onAuthStateChange((event, session) => {
+        state.token = session?.access_token || '';
+        if (event === 'PASSWORD_RECOVERY') {
+          $('#shell').classList.add('hidden');
+          $('#login').classList.remove('hidden');
+          setAuthMode('recovery');
+        } else if (event === 'SIGNED_OUT') {
+          clearSession();
+        } else if (session && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') &&
+                   authMode !== 'recovery' && !state.user) {
+          setTimeout(bootApp, 0);
+        }
+      });
+    }
+    initLogin();
+    if (!supabase) await bootApp();
+    $('#login-submit').disabled = false;
+  } catch {
+    $('#login-error').textContent = 'Could not load the authentication service. Refresh to retry.';
+    $('#login-error').classList.remove('hidden');
+  }
 });
+
+async function viewCVs(host) {
+  const role = state.user.role;
+  const base = role === 'candidate' ? '/candidate/cvs' : (role === 'admin' ? '/admin/cvs' : '/hr/cvs');
+  const detailBase = role === 'candidate' ? base : '/hr/cvs';
+  const files = await api(base);
+  const upload = role === 'candidate'
+    ? '<form id="cv-library-upload" class="card card-pad"><label class="field"><span>New CV (PDF or DOCX)</span><input type="file" name="file" accept=".pdf,.docx" required></label><button type="submit" class="btn primary">Upload CV</button></form>'
+    : '';
+  const rows = files.map((file) => `
+    <tr>
+      <td>${esc(file.file_name)}</td><td>${fmtDate(file.created_at)}</td>
+      <td>${Math.ceil(file.file_size / 1024)} KB</td>
+      <td><button type="button" class="btn" data-cv-download="${esc(file.id)}">Download</button>
+      ${(['admin', 'candidate'].includes(role) && file.application_id === null)
+        ? `<button type="button" class="btn" data-cv-delete="${esc(file.id)}">Delete</button>` : ''}</td>
+    </tr>`).join('');
+  host.innerHTML = upload + (rows
+    ? `<div class="card"><table><thead><tr><th>CV</th><th>Uploaded</th><th>Size</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="card">${emptyState('No CVs yet.')}</div>`);
+  const form = $('#cv-library-upload');
+  if (form) form.onsubmit = async (event) => {
+    event.preventDefault();
+    const button = $('button[type="submit"]', form);
+    button.disabled = true;
+    try {
+      await api(base, { method: 'POST', files: new FormData(form) });
+      go('cvs');
+    } catch { button.disabled = false; }
+  };
+  $$('[data-cv-download]', host).forEach((button) => {
+    button.onclick = async () => {
+      try {
+        const { download_url: url } = await api(`${detailBase}/${button.dataset.cvDownload}`);
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.click();
+      } catch { /* api() displays the error. */ }
+    };
+  });
+  $$('[data-cv-delete]', host).forEach((button) => {
+    button.onclick = async () => {
+      if (!window.confirm('Delete this CV?')) return;
+      try {
+        await api(`${base}/${button.dataset.cvDelete}`, { method: 'DELETE' });
+        go('cvs');
+      } catch { /* api() displays the error. */ }
+    };
+  });
+}
 
 /* ================================================================== candidate */
 async function viewApplications(host) {
@@ -836,6 +975,8 @@ async function candidateModal(row, jobId) {
       </div>`,
     footer: `<button class="btn danger" id="reject-app">Reject with reason</button>
              <button class="btn success" id="approve-app">Approve (shortlist)</button>
+             ${['shortlisted', 'interview', 'interviewed', 'offer'].includes(row.status)
+               ? '<button class="btn primary" id="confirm-hire">Confirm final hire</button>' : ''}
              <button class="btn" id="close-detail">Close</button>`,
     onMount(root, close) {
       $('#close-detail', root).onclick = close;
@@ -849,6 +990,17 @@ async function candidateModal(row, jobId) {
         } catch { event.target.disabled = false; }
       };
       $('#reject-app', root).onclick = () => rejectModal(row, close);
+      const hireButton = $('#confirm-hire', root);
+      if (hireButton) hireButton.onclick = async () => {
+        if (!window.confirm('Confirm this final hire and grant the candidate employee access?')) return;
+        hireButton.disabled = true;
+        try {
+          await api(`/hr/applications/${row.application_id}/confirm-hire`, { method: 'POST' });
+          close();
+          toast('Final hire confirmed.', 'ok');
+          go('ranking');
+        } catch { hireButton.disabled = false; }
+      };
       $('#show-pii', root).onclick = async (event) => {
         event.target.disabled = true;
         try {
@@ -965,7 +1117,7 @@ function newSlotModal() {
 }
 
 async function viewAudit(host) {
-  const actions = ['', 'login', 'login_failed', 'access_denied', 'application_created', 'cv_parsed', 'cv_rejected',
+  const actions = ['', 'login', 'login_failed', 'access_denied', 'role_changed', 'application_created', 'cv_parsed', 'cv_rejected',
     'application_screened', 'application_approved', 'application_rejected', 'interview_booked', 'pii_viewed', 'slot_created'];
   const current = state.auditAction || '';
   const rows = await api(`/hr/audit?limit=200${current ? `&action=${encodeURIComponent(current)}` : ''}`);
@@ -1003,14 +1155,44 @@ async function viewUsers(host) {
     <div class="card">
       <div class="card-head"><h3>Accounts</h3><span class="muted small">${users.length} total</span></div>
       <div class="table-wrap"><table>
-        <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Role</th></tr></thead>
+        <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead>
         <tbody>${users.map((user) => `
           <tr><td class="mono">${user.id}</td>
             <td><div class="row" style="gap:10px"><div class="avatar sm">${esc(initials(user.full_name || user.email))}</div>${esc(user.full_name || '-')}</div></td>
             <td class="mono small">${esc(user.email)}</td>
-            <td><span class="badge ${esc(user.role)}">${esc(user.role)}</span></td></tr>`).join('')}</tbody>
+            <td><span class="badge ${esc(user.role)}">${esc(user.role)}</span></td>
+            <td><button class="btn" type="button" data-change-role="${user.id}">Change role</button></td></tr>`).join('')}</tbody>
       </table></div>
     </div>`;
+  $$('[data-change-role]', host).forEach((button) => {
+    button.onclick = () => {
+      const user = users.find((account) => String(account.id) === button.dataset.changeRole);
+      openModal({
+        title: 'Change role',
+        subtitle: user.full_name || user.email,
+        body: `<label class="field"><span>Role</span><select id="account-role">
+          ${['candidate', 'employee', 'hr', 'admin'].map((role) =>
+            `<option value="${role}" ${role === user.role ? 'selected' : ''}>${role}</option>`).join('')}
+          </select></label>`,
+        footer: '<button type="button" class="btn primary" id="save-role">Save role</button>',
+        onMount(root, close) {
+          const save = $('#save-role', root);
+          save.onclick = async () => {
+            save.disabled = true;
+            try {
+              await api(`/admin/users/${user.id}/role`, {
+                method: 'PATCH', body: { role: $('#account-role', root).value },
+              });
+              close();
+              toast('Role saved.', 'ok');
+              if (user.id === state.user.id) await bootApp();
+              else go('users');
+            } catch { save.disabled = false; }
+          };
+        },
+      });
+    };
+  });
 }
 
 function newUserModal() {
@@ -1125,6 +1307,7 @@ async function viewSystem(host) {
 
 /* ------------------------------------------------------------------ routes */
 const VIEWS = {
+  cvs: viewCVs,
   applications: viewApplications,
   jobs: viewJobs,
   policy: viewPolicy,

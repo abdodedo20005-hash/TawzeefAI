@@ -5,10 +5,12 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select
 
 from app.config import settings
 from app.db import SessionLocal, init_db
-from app.routers import admin, applications, auth, hr, jobs, rag, scheduling
+from app.models import Job
+from app.routers import admin, applications, auth, cvs, hr, jobs, rag, scheduling
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "ui"
 log = logging.getLogger("tawzeef")
@@ -25,7 +27,8 @@ async def lifespan(_: FastAPI):
             from app.rag.index import ensure_index
 
             with SessionLocal() as db:
-                ensure_index(db)
+                if not settings.use_supabase or db.scalar(select(Job.job_id).limit(1)) is not None:
+                    ensure_index(db)
         except Exception:  # noqa: BLE001
             log.warning("RAG index could not be built at start-up", exc_info=True)
     yield
@@ -39,6 +42,8 @@ app.include_router(admin.router)
 app.include_router(jobs.router)
 app.include_router(rag.router)
 app.include_router(scheduling.router)
+if settings.use_supabase:
+    app.include_router(cvs.router)
 
 if WEB_DIR.is_dir():  # the web UI is served by the same process: one command, one port
     app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")

@@ -1,4 +1,8 @@
 """Application settings, read from environment variables / .env (never hard-code secrets)."""
+import os
+
+import jwt
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_SECRET = "dev-only-change-me"
@@ -16,6 +20,30 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60
     bcrypt_rounds: int = 12
     seed_password: str = DEV_SEED_PASSWORD
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""
+    supabase_service_role_key: SecretStr = SecretStr("")
+
+    @property
+    def use_supabase(self) -> bool:
+        return bool(self.supabase_url)
+
+    def check_supabase(self) -> None:
+        if not self.use_supabase:
+            return
+        if not (self.supabase_publishable_key and self.supabase_service_role_key.get_secret_value()):
+            raise RuntimeError("Supabase needs its publishable key and backend service-role key")
+        if not self.supabase_publishable_key.startswith("sb_publishable_"):
+            try:
+                role = jwt.decode(self.supabase_publishable_key, options={"verify_signature": False}).get("role")
+            except jwt.PyJWTError:
+                role = None
+            if role != "anon":
+                raise RuntimeError("SUPABASE_PUBLISHABLE_KEY must be a publishable or legacy anon key")
+        if not self.database_url.startswith("postgresql+psycopg://"):
+            raise RuntimeError("Supabase requires a PostgreSQL DATABASE_URL")
+        if not 1 <= self.max_upload_mb <= 5:
+            raise RuntimeError("SUPABASE CV uploads require MAX_UPLOAD_MB between 1 and 5")
 
     # Login throttling (failed attempts only; disabled when APP_ENV=test so the suite can log in freely)
     login_max_attempts: int = 10
@@ -68,7 +96,8 @@ class Settings(BaseSettings):
 
     def check_production(self) -> None:
         """Refuse to start with development defaults in production."""
-        if self.app_env != "production":
+        self.check_supabase()
+        if self.app_env != "production" or self.use_supabase:
             return
         if self.jwt_secret == DEV_SECRET or len(self.jwt_secret) < MIN_SECRET_LENGTH:
             raise RuntimeError(f"JWT_SECRET must be set to a random secret of at least {MIN_SECRET_LENGTH} characters in production")
@@ -77,6 +106,8 @@ class Settings(BaseSettings):
 
     def insecure_defaults(self) -> list[str]:
         """Names of settings still on a development default (used for a start-up warning, never for a hard failure)."""
+        if self.use_supabase:
+            return []
         problems = []
         if self.jwt_secret == DEV_SECRET or len(self.jwt_secret) < MIN_SECRET_LENGTH:
             problems.append("JWT_SECRET")
@@ -85,4 +116,5 @@ class Settings(BaseSettings):
         return problems
 
 
-settings = Settings()
+profile_file = os.environ.get("TAWZEEFAI_ENV_FILE")
+settings = Settings(_env_file=(".env", profile_file) if profile_file else ".env")
