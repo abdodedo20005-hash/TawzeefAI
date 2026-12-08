@@ -43,3 +43,32 @@ def test_missing_mandatory_skill_is_flagged_not_removed():
 
 def test_breakdown_uses_the_rubric_keys():
     assert set(score_candidate(GENUINE, JOB).breakdown) == {"must_have", "experience", "nice_to_have", "projects", "education"}
+
+
+def test_work_evidence_earns_more_than_the_same_skill_in_a_course_project():
+    """v4 note: encodes the new project_credit rule (0.75). The two CVs differ only in where the SQL line sits, so
+    under v3 they scored the same: coursework counted exactly like work."""
+    job = {"job_id": "data_analyst", "title": "Data Analyst", "min_years": 1,
+           "must_have": [{"skill": "SQL", "aliases": [], "mandatory": True}], "nice_to_have": [],
+           "education": {"fields": []}}
+    at_work = MaskedCV(
+        skills=[], raw_text="Data Analyst, 2 years. Built the weekly report. Wrote SQL queries every morning. Course project: built a booking form.",
+        experience=[Experience(title="Data Analyst", years=2,
+                               bullets=["Built the weekly report.", "Wrote SQL queries every morning."])],
+        projects=["Course project: built a booking form."])
+    in_project = MaskedCV(
+        skills=[], raw_text="Data Analyst, 2 years. Built the weekly report. Course project: wrote SQL queries.",
+        experience=[Experience(title="Data Analyst", years=2, bullets=["Built the weekly report."])],
+        projects=["Course project: wrote SQL queries."])
+    assert score_candidate(at_work, job).total > score_candidate(in_project, job).total
+
+
+def test_a_role_title_sharing_a_word_with_the_posting_counts_as_relevant_experience():
+    """v4 note: encodes title_word_matching. Under v3 the whole posting title had to appear in the CV, so a
+    'Backend Developer' role never counted towards a 'Senior .NET Backend Developer' posting."""
+    job = {"job_id": "backend_developer", "title": "Senior .NET Backend Developer", "min_years": 2,
+           "must_have": [], "nice_to_have": [], "education": {"fields": []}}
+    cv = MaskedCV(skills=[], raw_text="Backend Developer, 2020-2023. Kept the nightly batch running.",
+                  experience=[Experience(title="Backend Developer", years=3,
+                                         bullets=["Kept the nightly batch running."])])
+    assert score_candidate(cv, job).breakdown["experience"] > 0

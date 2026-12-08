@@ -7,3 +7,6 @@ dev.db
 uploads/
 .llm_cache/
 data/cvs/real/
+TawzeefAI-annotation-pack/
+designed-pair-test/
+weight-sweep/

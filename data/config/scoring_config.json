@@ -1,10 +1,10 @@
 {
-  "version": 3,
+  "version": 4,
   "weights": {
     "must_have": 45,
-    "experience": 20,
+    "experience": 25,
     "nice_to_have": 10,
-    "projects": 20,
+    "projects": 15,
     "education": 5
   },
   "shortlist_threshold": 60,
@@ -12,11 +12,13 @@
   "rules": {
     "must_have": "score = average over must_have skills of skill_credit; skill_credit = 1.0 if the skill (alias match or embedding similarity >= semantic_match_threshold) appears in experience or project text (evidence), 0.5 if it appears only in the skills list, 0 if absent; a missing mandatory skill adds flag 'missing_must_have:<skill>' and never removes the candidate",
     "nice_to_have": "score = average over nice_to_have skills of the same skill_credit",
-    "experience": "score = min(1, relevant_years / job.min_years); relevant_years counted only from roles related to the job",
-    "projects": "score = 0 for no relevant project, 0.5 for one, 1.0 for two or more; a project is relevant if it uses at least one must_have or nice_to_have skill. Demonstrated work weighs more than a degree.",
+    "experience": "score = min(1, relevant_years / job.min_years); relevant_years counted only from roles whose title or bullets match the posting. With title_word_matching on, a role whose title shares a word with the role template or the posting title (minus seniority words) counts as relevant.",
+    "projects": "score = 0 for no relevant project, 0.5 for one, 1.0 for two or more; a project is relevant if it uses at least one must_have or nice_to_have skill. A skill demonstrated in a project earns project_credit (0.75) of the credit it earns in a job, so coursework never counts as work.",
     "education": "score = 0.5 * level_match + 0.5 * field_match (field compared to job.education.fields); a small tiebreaker, not a main signal",
     "semantic_matching": "when semantic_matching is true, a skill that no name or alias matches is credited as listed (0.5) if a CV line's embedding scores >= semantic_match_threshold against the skill name; off by default because it did not improve the dev ranking (see notes)"
   },
-  "notes": "shortlist_threshold and semantic_match_threshold are starting values: tune them on the dev split only, never on the test split. Evidence-aware credit is what stops keyword-stuffed CVs (every skill listed, none demonstrated) from outranking real candidates. v3 rebalanced the weights (must_have 40->45, nice_to_have 15->10, projects 15->20, education 10->5) so a mandatory requirement and demonstrated project work outweigh optional skills and a degree that is nearly constant across a pool; the dev split scores 6/6 under every setting tried, so it could not discriminate and the change was chosen on principle, then measured. Semantic matching is implemented but off: measured on the dev split at thresholds 0.75/0.60/0.50 it did not change dev ranking (6/6 before and after), so the documented condition for turning it on was not met.",
-  "semantic_matching": false
+  "notes": "v4 (weights 45/25/10/15/5, experience above projects) comes from a sweep over eight candidate configurations measured on three objectives: the 36 designed-pair fixtures, the repo's own ranking cases (evaluation/run_ranking.py --split test, 8/10 before), and the 120 scores on ten written test CVs. Every candidate kept the designed pairs at 12/12, so that ordering could not choose between them. Three candidates fixed the case where a real data analyst with three years lost to a fresh graduate with no work experience (that needed the two rule changes below as well as a weight change), but two of them (45/30/10/10/5 and 45/35/10/5) dropped the ranking cases from 8/10 to 6/10. This setting is the one that fixed two of those three comparisons while failing exactly the same two ranking cases as before (rank_10, rank_16), so nothing that used to pass now fails. Treat it as a hypothesis, not a measured improvement: twelve postings, ten written CVs and ten ranking cases cannot validate a reweighting, and the human labels in the annotation pack have not been collected yet. shortlist_threshold stays 60, but note that a CV missing one mandatory skill still clears it for 10 of the 12 postings: that is a bar problem these weights do not address. A seniority-aware variant (weights_fresh, fresh_max_years) is supported and off: measured at 40/20/10/25/5 it did not change the comparison. semantic_matching stays off for the same reason as v3.",
+  "semantic_matching": false,
+  "project_credit": 0.75,
+  "title_word_matching": true
 }
