@@ -73,6 +73,8 @@ def seed_rag(db: Session) -> dict:
 
 
 def seed_all() -> dict:
+    if settings.use_supabase:
+        raise RuntimeError("The demo seed command is only available with the local authentication provider")
     init_db()
     with SessionLocal() as db:
         result = {"users": seed_users(db), "jobs": seed_jobs(db), "slots": seed_slots(db)}

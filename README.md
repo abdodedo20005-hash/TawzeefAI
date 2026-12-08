@@ -336,13 +336,83 @@ candidate is refused on `/hr/ping`.
 
 ## 12. PostgreSQL and pgvector
 
-Set `DATABASE_URL=postgresql+psycopg://user:password@host:5432/tawzeefai`. On PostgreSQL, `init_db` creates the `vector`
+Set `DATABASE_URL=postgresql+psycopg://user:password@host:5432/tawzeefai`. On standalone PostgreSQL, `init_db` creates the `vector`
 extension, the `chunks.embedding` column, a generated `tsvector` column for keyword search, and the audit-log triggers that
 make the log append-only. Retrieval uses the same code on both engines (cosine in Python over a few hundred chunks);
 pgvector is what makes it a real vector search at scale.
 
 The whole suite runs on PostgreSQL by setting `TEST_DATABASE_URL=postgresql+psycopg://...`; three tests that need
 PostgreSQL are skipped on SQLite. CI runs the `test` job against a `pgvector/pgvector:pg16` service.
+
+### Using a Supabase project
+
+The browser signs in through Supabase Auth. FastAPI validates the access token and loads the current role
+from the PostgreSQL profile. Profiles keep their integer IDs for application foreign keys and link to
+Supabase through `users.auth_uid`. Candidate CV files are stored in the private `cvs` bucket. FastAPI issues
+download links that expire after 120 seconds.
+
+From the repo root, inspect the linked project and preview the migrations before applying them:
+
+```bash
+supabase link --project-ref <project-ref>
+supabase db query --linked --file scripts/supabase_audit.sql
+supabase db push --linked --dry-run
+supabase db push --linked
+supabase migration list --linked
+```
+
+The baseline is for a project without TawzeefAI tables. Existing application tables need a reviewed
+baseline or a data-preserving migration. The backend does not run DDL in Supabase mode. Authenticate
+the CLI using the Supabase account that has access to the project.
+
+Configure these values in your deployment's secret settings or in an ignored `.env.supabase.local`:
+
+| Setting | Value |
+|---|---|
+| `SUPABASE_URL` | Project URL from the dashboard |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable key or legacy `anon` key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Backend secret key or legacy `service_role` key |
+| `DATABASE_URL` | SQLAlchemy `postgresql+psycopg://` URL for a login inheriting `tawzeef_runtime`, using SSL |
+
+Create the dedicated PostgreSQL login as the database administrator with membership in
+`tawzeef_runtime` and a generated password. For a persistent backend on IPv4, use the **Session pooler**
+host and port from the dashboard with `<login>.<project-ref>` as the username. Set the **Site URL** to the
+deployed application's origin and allow the application's redirect URL in Supabase Auth. Enable email
+confirmation for public signup. Admin-created accounts use the secure server API, and administrators
+are responsible for verifying the staff email before create.
+
+On Windows, to use the alternate local profile:
+
+```powershell
+$env:TAWZEEFAI_ENV_FILE = ".env.supabase.local"
+python manage.py api
+```
+
+| Role | Application access |
+|---|---|
+| Candidate | Own profile, applications, bookings, and CVs. CVs attached to an application are retained. |
+| Employee | Own profile and employee policy assistant. |
+| HR | Recruitment, candidate reviews, interviews, and private CV reads. |
+| Admin | HR capabilities, user management, system tools, and deletion of unattached CVs. |
+
+To bootstrap the first admin, have the intended administrator register and verify their email. A
+database administrator can then run the following in the Supabase SQL Editor, replacing the UUID
+with that verified user's ID from **Authentication → Users**:
+
+```sql
+UPDATE public.users AS u
+SET role_id = r.id, role = r.name, updated_at = now()
+FROM public.roles AS r, auth.users AS a
+WHERE a.id = '00000000-0000-0000-0000-000000000000'
+  AND a.email_confirmed_at IS NOT NULL
+  AND u.auth_uid = a.id
+  AND r.name = 'admin'
+RETURNING u.id, u.role;
+```
+
+Expect one returned row. The demo seed command is reserved for standalone local mode. Use
+`scripts/test_supabase_db.sql` on a separate migrated test database to exercise the Auth profile trigger,
+grants, and Storage RLS in a transaction that rolls back its test rows.
 
 ## 13. Testing
 

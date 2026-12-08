@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import log_event
 from app.config import settings
+from app.cv_storage import save_cv
 from app.ingest.extract import extract_text
 from app.ingest.mask import mask_pii
 from app.ingest.parse import parse_cv
@@ -45,11 +46,20 @@ def ingest_cv(db: Session, app: Application, user: User, filename: str, content:
         raise NotUploadable(f"this application is already '{app.status}' and cannot receive a new CV")
     kind = validate_file(filename, content)  # raises FileValidationError
     sha = hashlib.sha256(content).hexdigest()
-    folder = Path(settings.upload_dir)
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"app{app.id}_{sha[:16]}.{kind}"
-    path.write_bytes(content)
-    app.cv_filename, app.cv_sha256, app.cv_path = _safe_name(filename), sha, str(path)
+    if settings.use_supabase:
+        cv = save_cv(db, user, filename, content, kind, application_id=app.id)
+        # File uploads complete outside the application transaction. Re-check after locking the row.
+        db.refresh(app, with_for_update=True)
+        if app.status not in ("applied", "parse_failed"):
+            raise NotUploadable(f"this application is already '{app.status}' and cannot receive a new CV")
+        path = cv.storage_path
+    else:
+        folder = Path(settings.upload_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+        local_path = folder / f"app{app.id}_{sha[:16]}.{kind}"
+        local_path.write_bytes(content)
+        path = str(local_path)
+    app.cv_filename, app.cv_sha256, app.cv_path = _safe_name(filename), sha, path
     if app.status == "parse_failed":
         _move(db, app, "applied", user, "new CV uploaded")
 

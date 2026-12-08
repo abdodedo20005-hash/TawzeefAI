@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 from scripts.secrets_scan import scan  # noqa: E402
 
 PASSWORD = "TestPass123!"
-PUBLIC = {("post", "/auth/login"), ("post", "/auth/register"), ("get", "/health")}
+PUBLIC = {("post", "/auth/login"), ("post", "/auth/register"), ("get", "/auth/config"), ("get", "/health")}
 PARAMS = {"application_id": "1", "job_id": "data_analyst"}
 
 
@@ -61,6 +61,7 @@ def test_a_bad_token_is_refused_everywhere():
 # (method, path, body, roles that must be allowed). Everyone else must get 403.
 MATRIX = [
     ("get", "/auth/me", None, {"candidate", "employee", "hr", "admin"}),
+    ("get", "/auth/profile", None, {"candidate", "employee", "hr", "admin"}),
     ("get", "/jobs", None, {"candidate", "employee", "hr", "admin"}),
     ("post", "/policy/ask", {"question": "annual leave"}, {"employee", "hr", "admin"}),
     ("post", "/jobs/ask", {"question": "OpenCV"}, {"candidate", "employee", "hr", "admin"}),

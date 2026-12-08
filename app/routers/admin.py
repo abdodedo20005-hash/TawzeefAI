@@ -7,11 +7,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import log_event
+from app.config import settings
 from app.db import get_db
 from app.models import User
 from app.rag.index import chunk_count
 from app.schemas import UserCreate, UserOut
 from app.security import hash_password, require_role
+from app.supabase_auth import create_staff_identity
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 Admin = Annotated[User, Depends(require_role("admin"))]
@@ -33,9 +35,17 @@ def create_user(body: UserCreate, admin: Admin, db: Annotated[Session, Depends(g
     email = body.email.lower()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(409, "Email already registered")
-    user = User(email=email, full_name=body.full_name, role=body.role, hashed_password=hash_password(body.password))
-    db.add(user)
-    db.commit()
+    if settings.use_supabase:
+        # Supabase creates the identity and its profile in the same transaction.
+        subject = create_staff_identity(email, body.password, body.full_name, body.role)
+        user = db.scalar(select(User).where(User.auth_uid == subject))
+        if user is None or user.role != body.role:
+            raise HTTPException(502, "The Supabase identity has an incomplete TawzeefAI profile")
+    else:
+        user = User(email=email, full_name=body.full_name, role=body.role,
+                    hashed_password=hash_password(body.password))
+        db.add(user)
+        db.commit()
     log_event(db, action="user_created_by_admin", entity="user", entity_id=user.id, actor=admin,
               details={"role": body.role})
     return user
