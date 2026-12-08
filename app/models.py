@@ -104,6 +104,13 @@ class Application(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
+class HireConfirmation(Base):
+    __tablename__ = "hire_confirmations"
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), primary_key=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class CandidateProfile(Base):
     __tablename__ = "candidate_profiles"
     application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), primary_key=True)

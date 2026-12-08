@@ -1,5 +1,6 @@
 """API request/response models (distinct from app/contracts.py, which is the module-to-module contract)."""
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -26,6 +27,10 @@ class RegisterIn(BaseModel):
 
 class UserCreate(RegisterIn):
     role: str = Field(pattern="^(candidate|employee|hr|admin)$")
+
+
+class RoleChange(BaseModel):
+    role: Literal["candidate", "employee", "hr", "admin"]
 
 
 class ApplicationCreate(BaseModel):

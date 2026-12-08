@@ -392,8 +392,15 @@ python manage.py api
 |---|---|
 | Candidate | Own profile, applications, bookings, and CVs. CVs attached to an application are retained. |
 | Employee | Own profile and employee policy assistant. |
-| HR | Recruitment, candidate reviews, interviews, and private CV reads. |
-| Admin | HR capabilities, user management, system tools, and deletion of unattached CVs. |
+| HR | Recruitment, candidate reviews, interviews, final hiring confirmation, and private CV reads. |
+| Admin | HR capabilities, role assignment, user management, system tools, and deletion of unattached CVs. |
+
+An admin can assign any of the four roles through the Users page. HR can confirm a final hire from
+the application review once the candidate is shortlisted or further along. Approval, shortlisting
+and interview booking leave the candidate's role untouched. Final confirmation records the hire,
+updates the application and promotes the candidate to employee in the same transaction. Repeating
+the same confirmation returns the existing result. The audit log records both roles and the actor,
+plus the application ID for a hire.
 
 To bootstrap the first admin, have the intended administrator register and verify their email. A
 database administrator can then run the following in the Supabase SQL Editor, replacing the UUID
@@ -411,8 +418,9 @@ RETURNING u.id, u.role;
 ```
 
 Expect one returned row. The demo seed command is reserved for standalone local mode. Use
-`scripts/test_supabase_db.sql` on a separate migrated test database to exercise the Auth profile trigger,
-grants, and Storage RLS in a transaction that rolls back its test rows.
+`scripts/test_supabase_db.sql` and `scripts/test_hiring_db.sql` on a separate migrated test database to
+exercise Auth profile triggers, database permissions, Storage RLS and role transitions in transactions
+that roll back the test rows.
 
 ## 13. Testing
 

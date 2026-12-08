@@ -975,6 +975,8 @@ async function candidateModal(row, jobId) {
       </div>`,
     footer: `<button class="btn danger" id="reject-app">Reject with reason</button>
              <button class="btn success" id="approve-app">Approve (shortlist)</button>
+             ${['shortlisted', 'interview', 'interviewed', 'offer'].includes(row.status)
+               ? '<button class="btn primary" id="confirm-hire">Confirm final hire</button>' : ''}
              <button class="btn" id="close-detail">Close</button>`,
     onMount(root, close) {
       $('#close-detail', root).onclick = close;
@@ -988,6 +990,17 @@ async function candidateModal(row, jobId) {
         } catch { event.target.disabled = false; }
       };
       $('#reject-app', root).onclick = () => rejectModal(row, close);
+      const hireButton = $('#confirm-hire', root);
+      if (hireButton) hireButton.onclick = async () => {
+        if (!window.confirm('Confirm this final hire and grant the candidate employee access?')) return;
+        hireButton.disabled = true;
+        try {
+          await api(`/hr/applications/${row.application_id}/confirm-hire`, { method: 'POST' });
+          close();
+          toast('Final hire confirmed.', 'ok');
+          go('ranking');
+        } catch { hireButton.disabled = false; }
+      };
       $('#show-pii', root).onclick = async (event) => {
         event.target.disabled = true;
         try {
@@ -1104,7 +1117,7 @@ function newSlotModal() {
 }
 
 async function viewAudit(host) {
-  const actions = ['', 'login', 'login_failed', 'access_denied', 'application_created', 'cv_parsed', 'cv_rejected',
+  const actions = ['', 'login', 'login_failed', 'access_denied', 'role_changed', 'application_created', 'cv_parsed', 'cv_rejected',
     'application_screened', 'application_approved', 'application_rejected', 'interview_booked', 'pii_viewed', 'slot_created'];
   const current = state.auditAction || '';
   const rows = await api(`/hr/audit?limit=200${current ? `&action=${encodeURIComponent(current)}` : ''}`);
@@ -1142,14 +1155,44 @@ async function viewUsers(host) {
     <div class="card">
       <div class="card-head"><h3>Accounts</h3><span class="muted small">${users.length} total</span></div>
       <div class="table-wrap"><table>
-        <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Role</th></tr></thead>
+        <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead>
         <tbody>${users.map((user) => `
           <tr><td class="mono">${user.id}</td>
             <td><div class="row" style="gap:10px"><div class="avatar sm">${esc(initials(user.full_name || user.email))}</div>${esc(user.full_name || '-')}</div></td>
             <td class="mono small">${esc(user.email)}</td>
-            <td><span class="badge ${esc(user.role)}">${esc(user.role)}</span></td></tr>`).join('')}</tbody>
+            <td><span class="badge ${esc(user.role)}">${esc(user.role)}</span></td>
+            <td><button class="btn" type="button" data-change-role="${user.id}">Change role</button></td></tr>`).join('')}</tbody>
       </table></div>
     </div>`;
+  $$('[data-change-role]', host).forEach((button) => {
+    button.onclick = () => {
+      const user = users.find((account) => String(account.id) === button.dataset.changeRole);
+      openModal({
+        title: 'Change role',
+        subtitle: user.full_name || user.email,
+        body: `<label class="field"><span>Role</span><select id="account-role">
+          ${['candidate', 'employee', 'hr', 'admin'].map((role) =>
+            `<option value="${role}" ${role === user.role ? 'selected' : ''}>${role}</option>`).join('')}
+          </select></label>`,
+        footer: '<button type="button" class="btn primary" id="save-role">Save role</button>',
+        onMount(root, close) {
+          const save = $('#save-role', root);
+          save.onclick = async () => {
+            save.disabled = true;
+            try {
+              await api(`/admin/users/${user.id}/role`, {
+                method: 'PATCH', body: { role: $('#account-role', root).value },
+              });
+              close();
+              toast('Role saved.', 'ok');
+              if (user.id === state.user.id) await bootApp();
+              else go('users');
+            } catch { save.disabled = false; }
+          };
+        },
+      });
+    };
+  });
 }
 
 function newUserModal() {

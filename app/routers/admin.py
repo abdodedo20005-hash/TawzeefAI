@@ -11,7 +11,8 @@ from app.config import settings
 from app.db import get_db
 from app.models import User
 from app.rag.index import chunk_count
-from app.schemas import UserCreate, UserOut
+from app.role_workflow import assign_role
+from app.schemas import RoleChange, UserCreate, UserOut
 from app.security import hash_password, require_role
 from app.supabase_auth import create_staff_identity
 
@@ -49,6 +50,12 @@ def create_user(body: UserCreate, admin: Admin, db: Annotated[Session, Depends(g
     log_event(db, action="user_created_by_admin", entity="user", entity_id=user.id, actor=admin,
               details={"role": body.role})
     return user
+
+
+@router.patch("/users/{user_id}/role", response_model=UserOut)
+def change_user_role(user_id: int, body: RoleChange, admin: Admin, db: Annotated[Session, Depends(get_db)]):
+    assign_role(db, admin, user_id, body.role)
+    return db.get(User, user_id, populate_existing=True)
 
 
 @router.get("/evaluations")

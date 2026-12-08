@@ -36,7 +36,7 @@ def list_free_slots(db: Session, after: datetime | None = None, limit: int = 50)
 
 def book_slot(db: Session, application_id: int, slot_id: int,
               email_sender: EmailSender | None = None) -> InterviewSlot:
-    application = db.get(Application, application_id)
+    application = db.get(Application, application_id, with_for_update=True)
     slot = db.get(InterviewSlot, slot_id)
     if application is None or slot is None or slot.booked_application_id is not None:
         raise SlotUnavailable("slot is unavailable")

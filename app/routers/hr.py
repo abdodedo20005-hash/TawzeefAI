@@ -11,6 +11,7 @@ from app.audit import log_event
 from app.contracts import MaskedCV, score_candidate
 from app.db import get_db
 from app.models import Application, AuditLog, CandidateProfile, Job, Score, StatusHistory, User
+from app.role_workflow import confirm_hire
 from app.schemas import ApplicationOut, AuditOut
 from app.security import require_role
 from app.status import can_transition
@@ -19,7 +20,7 @@ router = APIRouter(prefix="/hr", tags=["hr"])
 HRUser = Annotated[User, Depends(require_role("hr", "admin"))]
 
 PIPELINE = ["applied", "parsed", "parse_failed", "screened", "hr_review", "shortlisted",
-            "interview", "interviewed", "offer", "rejected"]
+            "interview", "interviewed", "offer", "hired", "rejected"]
 
 
 class RejectIn(BaseModel):
@@ -121,7 +122,7 @@ def compare_applications(application_id: int, other_application_id: int, user: H
 
 @router.post("/applications/{application_id}/approve")
 def approve_application(application_id: int, user: HRUser, db: Annotated[Session, Depends(get_db)]):
-    application = db.get(Application, application_id)
+    application = db.get(Application, application_id, with_for_update=True)
     if application is None:
         raise HTTPException(404, "Application not found")
     already_shortlisted = application.status == "shortlisted"  # the pipeline already shortlisted it: HR confirms
@@ -144,7 +145,7 @@ def approve_application(application_id: int, user: HRUser, db: Annotated[Session
 @router.post("/applications/{application_id}/reject")
 def reject_application(application_id: int, body: RejectIn, user: HRUser,
                        db: Annotated[Session, Depends(get_db)]):
-    application = db.get(Application, application_id)
+    application = db.get(Application, application_id, with_for_update=True)
     if application is None:
         raise HTTPException(404, "Application not found")
     allowed, message = can_transition(application.status, "rejected", user.role, body.reason)
@@ -161,6 +162,12 @@ def reject_application(application_id: int, body: RejectIn, user: HRUser,
               actor=user, details={"has_reason": True}, commit=False)
     db.commit()
     return {"application_id": application_id, "status": application.status}
+
+
+@router.post("/applications/{application_id}/confirm-hire")
+def confirm_application_hire(application_id: int, user: HRUser, db: Annotated[Session, Depends(get_db)]):
+    confirm_hire(db, user, application_id)
+    return {"application_id": application_id, "status": "hired"}
 
 
 @router.get("/audit", response_model=list[AuditOut])
