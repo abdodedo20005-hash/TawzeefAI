@@ -11,6 +11,9 @@ CONFIG = json.loads((ROOT / "data/config/scoring_config.json").read_text(encodin
 # tuned on the dev split and read from the config so a change is a documented number, not a hidden constant
 LISTED_CREDIT = CONFIG.get("listed_credit", 0.5)
 MISSING_PENALTY = CONFIG.get("missing_mandatory_penalty", 15.0)
+# A CV missing a mandatory skill can never reach the shortlist, but it keeps a ranking position among the
+# candidates who are also missing one. Absent from the config, no ceiling is applied.
+MISSING_CAP = CONFIG.get("missing_must_have_cap")
 SEMANTIC_MATCHING = CONFIG.get("semantic_matching", False)
 SEMANTIC_THRESHOLD = CONFIG.get("semantic_match_threshold", 0.75)
 # Optional second weight set for roles that ask for little or no experience: a fresh graduate has no years to show, so
@@ -32,7 +35,7 @@ def weights_for(job: dict) -> dict:
 
 
 def _contains(text: str, term: str) -> bool:
-    """Whole-word match with ASCII-only boundaries.
+    r"""Whole-word match with ASCII-only boundaries.
 
     `\w` includes Arabic letters, so a skill written straight after an Arabic word ("باستخدامPython") used to
     match nothing and an Arabic CV lost credit for skills it clearly demonstrated. The parser already uses
@@ -207,8 +210,14 @@ def score_candidate(cv: MaskedCV, job: dict) -> ScoreResult:
         "projects": round(projects_score * weights["projects"], 2),
         "education": round(education_score * weights["education"], 2),
     }
-    missing_penalty = MISSING_PENALTY * len([flag for flag in flags if flag.startswith("missing_must_have:")])
+    missing = [flag for flag in flags if flag.startswith("missing_must_have:")]
+    missing_penalty = MISSING_PENALTY * len(missing)
     total = round(min(100.0, max(0.0, sum(breakdown.values()) - missing_penalty)), 2)
+    # a missing mandatory skill is a ceiling, not a veto: the candidate cannot clear the shortlist, and stays
+    # ordered against the other candidates who are also missing one
+    if missing and MISSING_CAP is not None and total > float(MISSING_CAP):
+        total = round(float(MISSING_CAP), 2)
+        flags = [*flags, f"capped_at:{MISSING_CAP:g}"]
     evidence = must_evidence + nice_evidence + experience_evidence + projects_evidence + education_evidence
     evidence = [item for item in evidence if item.quote in cv.raw_text]
     return ScoreResult(total=total, breakdown=breakdown, evidence=evidence,

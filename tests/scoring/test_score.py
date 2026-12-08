@@ -72,3 +72,52 @@ def test_a_role_title_sharing_a_word_with_the_posting_counts_as_relevant_experie
                   experience=[Experience(title="Backend Developer", years=3,
                                          bullets=["Kept the nightly batch running."])])
     assert score_candidate(cv, job).breakdown["experience"] > 0
+
+
+# ------------------------------------------------------------------ v5: the missing-must-have ceiling
+CAP_JOB = {"job_id": "data_analyst", "title": "Data Analyst", "min_years": 1,
+           "must_have": [{"skill": "SQL", "aliases": [], "mandatory": True},
+                         {"skill": "Power BI", "aliases": [], "mandatory": True},
+                         {"skill": "Excel", "aliases": [], "mandatory": True}],
+           "nice_to_have": [{"skill": "Tableau", "aliases": [], "mandatory": False}],
+           "education": {"fields": []}}
+CAP_PROJECTS = ["Course project: SQL reporting pipeline", "Course project: Power BI sales dashboard"]
+
+
+def _cap_cv(bullets: list[str], projects: list[str] | None = None) -> MaskedCV:
+    projects = list(CAP_PROJECTS if projects is None else projects)
+    text = "Data Analyst, 3 years. " + " ".join(bullets) + " Tableau. " + " ".join(projects)
+    return MaskedCV(skills=["Tableau"], raw_text=text,
+                    experience=[Experience(title="Data Analyst", years=3, bullets=list(bullets))],
+                    projects=projects)
+
+
+HAS_ALL = _cap_cv(["Wrote SQL queries to reconcile finance data", "Built Power BI dashboards and Excel reports"])
+MISSING_EXCEL = _cap_cv(["Wrote SQL queries to reconcile finance data", "Built Power BI dashboards"])
+MISSING_TWO = _cap_cv(["Built Power BI dashboards"],
+                      ["Course project: Power BI sales dashboard", "Course project: Power BI reporting"])
+
+
+def test_a_missing_mandatory_skill_caps_the_total_at_the_configured_ceiling():
+    """v5 note: encodes the decision that a missing must-have is a ceiling, not a veto. This CV has two of the three
+    mandatory skills, full experience, full projects and the nice-to-have, which without the ceiling scores above the
+    60 shortlist bar; the ceiling keeps it below the bar."""
+    cap = json.loads((ROOT / "data/config/scoring_config.json").read_text(encoding="utf-8"))["missing_must_have_cap"]
+    result = score_candidate(MISSING_EXCEL, CAP_JOB)
+    assert "missing_must_have:Excel" in result.flags
+    assert result.total == cap, "the total must be the configured ceiling, not a re-derived number"
+    assert f"capped_at:{cap:g}" in result.flags, "the ceiling has to be visible in the flags, not silent"
+
+
+def test_a_candidate_with_every_mandatory_skill_is_not_capped():
+    result = score_candidate(HAS_ALL, CAP_JOB)
+    assert not any(flag.startswith("capped_at:") for flag in result.flags)
+    assert result.total > 60
+
+
+def test_the_ceiling_keeps_the_ranking_among_the_non_qualified():
+    """Two candidates who are both missing a mandatory skill stay ordered against each other: the one missing one
+    skill sits at the ceiling, the one missing two stays below it."""
+    one, two = score_candidate(MISSING_EXCEL, CAP_JOB), score_candidate(MISSING_TWO, CAP_JOB)
+    assert two.total < one.total, "flattening every non-qualified candidate to the same number would lose this order"
+    assert "capped_at:55" in one.flags and "capped_at:55" not in two.flags
