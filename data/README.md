@@ -5,7 +5,7 @@ All data is synthetic. No real person's CV or personal data may be added.
 | Path | Content | Owner |
 |---|---|---|
 | data/jobs/*.json | 18 job specs. `tier: core` (6) have CVs and ranking cases; `tier: catalog` (12) are for retrieval and job-QA only | D |
-| data/config/scoring_config.json | weights, thresholds, scoring rules (v2: evidence-aware skill credit) | foundation |
+| data/config/scoring_config.json | weights, thresholds, scoring rules (v5: evidence-aware skill credit, project credit 0.75, missing-must-have cap 55) | foundation |
 | data/cvs/files + data/cvs/meta | 75 CVs (72 core + 3 prompt-injection) and one metadata JSON each: planted PII and `ground_truth` for parser tests | A |
 | data/cvs/invalid | 6 invalid files + `expected_errors.json` (R1 error handling) | A |
 | data/bias/ | 60 variants of 4 base CVs, one attribute changed per file, listed in `manifest.json` | B |

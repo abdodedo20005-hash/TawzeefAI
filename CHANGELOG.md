@@ -27,7 +27,7 @@ Newest first. Versions follow the app version in `app/main.py`.
 - `docs/MULTI_AGENT.md` (English walkthrough) and `docs/DEFENSE_MULTI_AGENT_AR.md` (شرح بالعربي للمناقشة); README section 5.
 - Tests: `tests/agents/test_agents.py` (16) cover each agent's schema, each fallback, a model that tries to clear a
   flagged CV, the halt path, a model that tries to shortlist a weak CV, the no-PII audit, the two engines and the new
-  endpoint. The suite is 514 tests, 512 passed, 2 skipped (the two need PostgreSQL).
+  endpoint. The suite is 518 tests, 516 passed, 2 skipped (the two need PostgreSQL).
 - Not changed on purpose: the rubric, the masking, the status machine, the API contracts of the existing endpoints, and
   the pipeline's single transaction.
 

@@ -1,24 +1,28 @@
 # Project state (read at the start of every session; the agent appends to the log)
 
-Last refreshed: 2026-12-05. Run `python manage.py status` for the live picture.
+Last refreshed: 2026-12-12. Run `python manage.py status` for the live picture.
 
 ## Done
 - Checkpoint 0/1: data (18 jobs, 75 CVs, bias set, handbook draft, 50 QA items), foundation (models, JWT/RBAC, audit, status machine,
   LLM wrapper with free chain, embeddings, contracts, Docker, CI, Streamlit shell).
 - Module A code: validate, extract (hidden text), injection detector, parse, mask, ingest service, upload endpoint, UI upload.
-- Executable specs exist for B, C, D (strict xfail `NOT_YET`): they define the exact work.
+- Every executable spec (B, C, D) is implemented: no `NOT_YET` marker is left and the suite is green.
 
 ## Decisions
 - Stack: FastAPI, PostgreSQL + pgvector (SQLite for everyday local work), plain HTML/CSS/JS web UI served by the API, LangGraph orchestrator.
   Streamlit was removed in 0.2.0: one frontend only, at `http://localhost:8000/`.
 - LLM: free only. `LLM_PROVIDERS=groq,gemini` (Groq gpt-oss-120b first, Gemini 3.8 Flash fallback), `fake` for development and CI.
-- Scoring: weights 40/20/15/15/10, evidence-aware credit (config v2). Tune on dev, report on test.
+- Scoring: weights 45/25/10/15/5 with `project_credit` 0.75, `title_word_matching` and `missing_must_have_cap` 55
+  (config v5), evidence-aware credit. Tune on dev, report on test.
 - Local machine: Windows, no Docker yet: SQLite locally; Postgres checks run in GitHub CI.
 
 ## Known gaps / risks
-- Real LLM never measured yet (no keys configured in this session). Parser quality numbers are missing.
+- The parser was measured on a real Groq run (2026-11-28: 0.998 skill recall and precision over 72 CVs, saved in
+  `evaluation/results/parse_latest.json`). The six agents have not been run against a real provider yet (ROADMAP M7).
+- The committed ranking and cost results predate scoring v4/v5 and the six-agent layer; re-run the evaluation scripts
+  before quoting those numbers.
 - RAG vector search needs PostgreSQL + pgvector (not available locally without Docker).
-- Official delivery repo and presentation template are not known yet.
+- Delivery repo: `github.com/abdodedo20005-hash/TawzeefAI`, main branch.
 
 ## Log (newest last; one line per finished task: date, task id, result)
 - 2026-11-22: Copilot kit added (AGENTS.md, instructions, prompts, roadmap, status command).
@@ -42,3 +46,13 @@ Last refreshed: 2026-12-05. Run `python manage.py status` for the live picture.
 - 2026-12-05: security: failed-login throttling, production refuses the demo seed password and a short JWT secret.
 - 2026-12-05: ingest: injection detector now also reads hidden PDF/DOCX text; masking no longer leaks a name from a CV header line
   and strips graduation years next to institutions.
+- 2026-12-08: Supabase integration merged (PR #5 from `backend-connection`): profiles link to `auth.users` through
+  `users.auth_uid`, candidate CVs live in the private `cvs` bucket with expiring links, and the hiring and role-management
+  migrations land with it. Local SQLite mode is unchanged.
+- 2026-12-08: scoring v4 (project credit 0.75, title-word matching, weights 45/25/10/15/5), then v5 (a missing must-have
+  caps the total at 55, and the data_scientist and ml_engineer postings carry their real requirements). Config is v5.
+- 2026-12-12: the screening step became a real multi-agent layer: six agents (parser, screening, ranking, bias auditor,
+  policy, orchestrator), each with its own prompt, tools and validated output, one audit event per agent and
+  `GET /applications/{id}/agents` for HR. See README section 5 and `docs/MULTI_AGENT.md`.
+- 2026-12-12: two fixes: chat answer ordering in `ui/app.js` and job-question matching in `app/rag`.
+- 2026-12-12: suite re-run on SQLite: 518 collected, 516 passed, 2 skipped.

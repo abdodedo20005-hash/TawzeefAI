@@ -6,7 +6,7 @@
 - [x] F3: Dashboard page using /hr/metrics (KPI tiles, funnel bars, applications-per-day chart) | ui/app.js | page renders for hr/admin
 - [x] F4: evaluation page in the UI reading evaluation/results/*.json | ui/app.js | shows ranking, rag, bias, parse results
 - [x] F5: end-to-end API test of the whole journey (apply -> upload -> score -> HR approve -> book) | tests/test_journey.py | passes on SQLite and Postgres
-- [x] F6: security review: 401/403/IDOR tests for every router, upload size limit, secrets scan | tests/ | all green (tests/test_security_review.py: every OpenAPI route needs a token, a role matrix for all 40 routes, IDOR per application route, 6 MB upload refused with `too_large`, scripts/secrets_scan.py clean and wired into CI)
+- [x] F6: security review: 401/403/IDOR tests for every router, upload size limit, secrets scan | tests/ | all green (tests/test_security_review.py: every OpenAPI route needs a token, a role matrix for all 39 route entries, 35 of them protected, IDOR per application route, 6 MB upload refused with `too_large`, scripts/secrets_scan.py clean and wired into CI)
 
 ## A: ingest (branch feature/ingest) - code done, measurement and polish left
 - [x] A1: validate, extract (hidden text), injection detector, parse, mask, ingest service, upload endpoint, UI upload | app/ingest | 200+ tests green
@@ -21,7 +21,7 @@
 - [x] B2: experience, projects, education parts exactly as data/config/scoring_config.json rules | app/scoring/score.py | breakdown keys + 0..100 total
 - [x] B3: evidence quotes verified as substrings of raw_text; flags `missing_must_have:<skill>` | app/scoring/score.py | tests/scoring all pass, remove NOT_YET markers
 - [x] B4: optional semantic matching with app/embeddings.py (threshold in config) only if it improves dev ranking | app/scoring | dev numbers before/after (implemented behind `semantic_matching`; dev 6/6 before and after at thresholds 0.75/0.60/0.50, and 0.50 made TEST worse (7/10), so it stays off by default)
-- [x] B5: `rank_candidates` in evaluation/run_ranking.py (extract -> parse -> mask -> score) on ranking_cases.json | evaluation/ | DEV 6/6, TEST 8/10 after the v3 weight rebalance (must_have 45, nice_to_have 10, projects 20, education 5); the two remaining test cases have DRAFT expected orders that contradict the tier rationale
+- [x] B5: `rank_candidates` in evaluation/run_ranking.py (extract -> parse -> mask -> score) on ranking_cases.json | evaluation/ | DEV 6/6, TEST 8/10 after the v3 weight rebalance (must_have 45, experience 20, nice_to_have 10, projects 20, education 5); v4 and v5 changed the weights and added the missing-must-have cap afterwards (see `data/config/scoring_config.json`), so the saved 8/10 is the v3 run and must be re-measured before it is quoted; the two remaining test cases have DRAFT expected orders that contradict the tier rationale
 - [x] B6: `score_file` in evaluation/run_bias.py; run with and without masking | evaluation/run_bias.py | table of max score change per attribute (masked = 0.0)
 - [x] B7: endpoints: score an application, HR ranking per job with breakdown+evidence, compare two candidates | app/routers/hr.py | API tests + RBAC tests
 - [x] B8: HR approve/reject endpoints (reject needs reason; uses app/status.can_transition; audit + status_history) | app/routers/hr.py | tests incl. no auto-reject

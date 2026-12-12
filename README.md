@@ -28,6 +28,9 @@ app/                the backend
   audit.py          audit log writer (append-only in PostgreSQL)
   ratelimit.py      in-memory failed-login throttle
   status.py         roles, candidate statuses, the transition state machine
+  role_workflow.py  final hire: HR confirmation, application update and role promotion in one transaction
+  cv_storage.py     CV files: the local uploads folder, or the private Supabase bucket with expiring download links
+  supabase_auth.py  Supabase access-token validation and the users.auth_uid link (Supabase mode only)
   llm.py            one LLM interface with fake / OpenAI-compatible (groq, gemini, openrouter) / anthropic providers,
                     retries, per-process call cap, disk cache, provider chain with automatic failover
   embeddings.py     hashed bag-of-words vectors (default) or a real sentence-transformers model
@@ -41,14 +44,15 @@ app/                the backend
                     bias_agent.py, policy_agent.py, orchestrator.py (order + hard rules + writes),
                     graph.py (LangGraph wiring, and the same nodes as a plain loop)
   scheduling/       slots.py (atomic booking), email.py (console or Gmail SMTP)
-  routers/          auth, applications, hr, admin, jobs, rag, scheduling
+  routers/          auth, applications, hr, admin, jobs, rag, scheduling (+ cvs in Supabase mode)
 ui/                 the frontend: index.html, app.js, styles.css, favicon.svg (no build step, no framework)
 data/               synthetic data: jobs, CVs + metadata, bias variants, invalid files, handbook, policy corpus, config
 evaluation/         measurement scripts and their committed results (evaluation/results/*.json)
 tests/              pytest suite (518 tests collected)
 scripts/            validate_data.py, secrets_scan.py, check_llm.py, project_status.py, build_handbook.py, build_qa.py,
                     build_hire_patterns.py, cv_factory.py
-docs/               ROADMAP.md, PROJECT_STATE.md, DECISIONS.md, MODULE_A_NOTES.md, CHECKPOINT2.md
+docs/               ROADMAP.md, PROJECT_STATE.md, DECISIONS.md, MULTI_AGENT.md, DEFENSE_MULTI_AGENT_AR.md,
+                    MODULE_A_NOTES.md, CHECKPOINT2.md
 ```
 
 Request flow for a CV: `POST /applications/{id}/cv` → `ingest/validate.py` (type, size, text layer, password) →
@@ -208,24 +212,31 @@ the five agent reports, and the audit log keeps the same rows under the action `
 
 ## 6. Scoring and ranking
 
-`data/config/scoring_config.json` (version 3) holds the weights and every rule:
+`data/config/scoring_config.json` (version 5) holds the weights and every rule:
 
 | Component | Weight | How it is scored |
 |---|---|---|
 | must_have | 45 | average credit over the job's must-have skills |
-| experience | 20 | `min(1, relevant_years / job.min_years)`, counting only roles related to the job |
+| experience | 25 | `min(1, relevant_years / job.min_years)`, counting only roles related to the job |
 | nice_to_have | 10 | same credit rule over optional skills |
-| projects | 20 | 0 for none relevant, 0.5 for one, 1.0 for two or more |
+| projects | 15 | 0 for none relevant, 0.5 for one, 1.0 for two or more |
 | education | 5 | 0.5 for a bachelor-level degree + 0.5 for a matching field |
 
 Skill credit is evidence-aware: 1.0 when the skill (or an alias) appears in a project or a work bullet, 0.5 when it is only
-listed in the skills section, 0 when it is absent. A missing mandatory skill adds the flag `missing_must_have:<skill>` and
-subtracts 15 points; it never removes the candidate. `semantic_matching` (an optional embedding fallback for skills that are
-described but never named) exists but is off: it did not improve the dev ranking.
+listed in the skills section, 0 when it is absent. A skill demonstrated in a project earns `project_credit` (0.75) of what
+it earns in a job, so coursework never counts as work, and `title_word_matching` counts a role as relevant experience when
+its title shares a word with the posting. A missing mandatory skill adds the flag `missing_must_have:<skill>`, subtracts 15
+points and caps the total at `missing_must_have_cap` (55), so the candidate cannot clear the 60 shortlist bar while keeping
+its place among the non-qualified; it never removes the candidate. `semantic_matching` (an optional embedding fallback for
+skills that are described but never named) exists but is off: it did not improve the dev ranking.
 
-The synthetic CV pool has nine quality tiers (12 CVs each for strong, average, keyword_stuffed, weak, missing_mandatory;
-6 each for fresh_grad, overqualified, career_changer; 3 prompt-injection CVs). "keyword_stuffed" means every skill is listed
-and none is demonstrated, and evidence-aware credit is what keeps it below a real candidate.
+Version history, all recorded in the config's own `notes`: v3 was the first measured rebalance, v4 added project credit and
+title-word matching and moved the weights to 45/25/10/15/5, and v5 added the missing-must-have ceiling after the v4 run
+showed a CV missing one mandatory skill still clearing the bar for 10 of the 12 postings.
+
+The synthetic CV pool has nine quality tiers (12 CVs each for strong, average, keyword_stuffed and weak; 6 for
+missing_mandatory; 6 each for fresh_grad, overqualified and career_changer; 3 prompt-injection CVs). "keyword_stuffed"
+means every skill is listed and none is demonstrated, and evidence-aware credit is what keeps it below a real candidate.
 
 **Masking** (`app/ingest/mask.py`) removes names, emails, phone numbers, addresses, national IDs, dates of birth, marital
 status, gender, nationality and graduation years before scoring, so the score cannot move when a protected attribute
@@ -247,6 +258,8 @@ prediction of any employer's behaviour.
 over `evaluation/data/ranking_cases.json`: **dev 6/6, test 8/10**. The two remaining test cases have expected orders the
 case file itself marks as DRAFT and contradicting the tier rationale. Weights are tuned on dev only; the dev split is
 saturated (6/6 under every setting tried), which is why the v3 rebalance was chosen on principle and then measured on test.
+The committed file `evaluation/results/ranking_test_2026-12-07.json` (8/10) is the v3 run: v4 and v5 changed the weights and
+the cap afterwards, so re-run `python -m evaluation.run_ranking --split test` before quoting a ranking number.
 
 ## 7. Security
 
@@ -254,8 +267,8 @@ saturated (6/6 under every setting tried), which is why the v3 rebalance was cho
   from the database row, never from the token. `APP_ENV=production` refuses to start with the development `JWT_SECRET` or
   `SEED_PASSWORD`.
 - **RBAC**: `require_role(...)` on every route, with every denial written to the audit log. `tests/test_security_review.py`
-  sweeps all 34 route entries for 401 without a token and for a forged token, checks a role matrix (candidate/employee/hr/admin)
-  over the 31 protected routes, and fails when a new route is added without a row in that matrix.
+  sweeps all 39 route entries for 401 without a token and for a forged token, checks a role matrix (candidate/employee/hr/admin)
+  over the 35 protected routes, and fails when a new route is added without a row in that matrix.
 - **IDOR**: application routes go through `get_accessible_application`. HR/admin see any application; a candidate sees only
   their own; another candidate's application answers 404 (not 403) so its existence is not revealed, and the attempt is
   audited as `access_denied` with reason `not_owner`. An employee is refused with 403.
@@ -409,7 +422,7 @@ extension, the `chunks.embedding` column, a generated `tsvector` column for keyw
 make the log append-only. Retrieval uses the same code on both engines (cosine in Python over a few hundred chunks);
 pgvector is what makes it a real vector search at scale.
 
-The whole suite runs on PostgreSQL by setting `TEST_DATABASE_URL=postgresql+psycopg://...`; three tests that need
+The whole suite runs on PostgreSQL by setting `TEST_DATABASE_URL=postgresql+psycopg://...`; two tests that need
 PostgreSQL are skipped on SQLite. CI runs the `test` job against a `pgvector/pgvector:pg16` service.
 
 ### Using a Supabase project
@@ -518,9 +531,12 @@ and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
   service and volume references are consistent), but no Docker daemon was available: the image build and `compose up`
   are unverified. CI runs them.
 - **No real PostgreSQL run.** The PostgreSQL path (extension, `tsvector`, audit triggers, pgvector column) is implemented
-  and exercised in CI only; locally three tests skip. Treat "works on PostgreSQL" as CI-verified, not machine-verified.
-- **RAG and parser numbers use the fake embeddings and the fake parser** (no API key was available). They are honest
-  lower bounds for the pipeline, not the quality of a real embedding model or a real LLM.
+  and exercised in CI only; locally two tests skip. Treat "works on PostgreSQL" as CI-verified, not machine-verified.
+- **The RAG numbers use the fake embeddings; the parser number does not.** The policy and handbook figures in section 4
+  come from the hashed bag-of-words vectors, so they are an honest lower bound for a real embedding model, not a
+  measurement of one. The parser figure in `evaluation/results/parse_latest.json` (0.998 skill recall and precision over
+  72 CVs) came from a real Groq run on 2026-11-28, which is why `python -m evaluation.run_parse` refuses to run under the
+  fake provider. The result files do not record their provider, so check the date against `docs/PROJECT_STATE.md`.
 - **Live Gmail send is unverified.** The Gmail sender is implemented behind the same interface as the console sender; a
   real send needs a Google app password.
 - **The six agents were run against the fake provider and a scripted fake model, not a real one.** The prompts,
@@ -550,8 +566,10 @@ and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
 
 ## 17. Roadmap status
 
-`docs/ROADMAP.md` is the live list. Everything is ticked except one item that needs a credential this machine does not
-have: **D4**, a live Gmail send (`EMAIL_SENDER=gmail` + `GMAIL_USER` + `GMAIL_APP_PASSWORD`, then book an interview and
-confirm the email arrives). Recent additions: the six-agent screening layer (`docs/MULTI_AGENT.md`), the policy corpus
-and grounded policy assistant, the scoring rubric v3 (test ranking 8/10), the security review, and per-CV cost and latency
-in the evaluation page.
+`docs/ROADMAP.md` is the live list. Two items are open, and both need a credential this machine does not have: **D4**, a
+live Gmail send (`EMAIL_SENDER=gmail` + `GMAIL_USER` + `GMAIL_APP_PASSWORD`, then book an interview and confirm the email
+arrives), and **M7**, the six agents run against a real provider (`LLM_PROVIDERS=groq,gemini`, then check the `[llm]` tag
+on every report). Recent additions: the six-agent screening layer (`docs/MULTI_AGENT.md`, and
+`docs/DEFENSE_MULTI_AGENT_AR.md` in Arabic for the discussion), the policy corpus and grounded policy assistant, the
+scoring rubric v5 (the committed test ranking of 8/10 is the earlier v3 run, see section 6), the security review, and
+per-CV cost and latency in the evaluation page.
