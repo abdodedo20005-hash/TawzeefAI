@@ -77,7 +77,7 @@ def test_the_whole_pipeline_runs_on_model_answers(db):
     })
     state = run_application_pipeline_traced(db, application.id)
     assert all(report.used_llm for report in state["agents"].values())
-    assert state["route"] == "shortlisted" and state["score"]["total"] == 92.5
+    assert state["route"] == "shortlisted" and state["score"]["total"] == 92.78
 
 
 def test_the_parser_agent_uses_the_model_answer_when_one_is_registered(db):

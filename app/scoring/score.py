@@ -90,19 +90,28 @@ def _experience_text(cv: MaskedCV) -> list[str]:
     return [bullet for experience in cv.experience for bullet in (experience.bullets or []) if bullet]
 
 
+def _in_raw(text: str, raw: str) -> bool:
+    """True when a parsed line appears in the CV text, allowing for the line wrapping of the PDF."""
+    if not text:
+        return False
+    if text in raw:
+        return True
+    return re.sub(r"\s+", " ", text).strip() in re.sub(r"\s+", " ", raw)
+
+
 def _skill_credit(cv: MaskedCV, spec: dict) -> tuple[float, str | None, bool]:
     names = _skill_names(spec)
     # work evidence first: a skill used in a job outranks the same skill used in a course project
     for text in _experience_text(cv):
-        if any(_contains(text, name) for name in names) and text in cv.raw_text:
+        if any(_contains(text, name) for name in names) and _in_raw(text, cv.raw_text):
             return 1.0, text, True
     for text in cv.projects:
-        if any(_contains(text, name) for name in names) and text in cv.raw_text:
+        if any(_contains(text, name) for name in names) and _in_raw(text, cv.raw_text):
             return PROJECT_CREDIT, text, True
     listed = any(_contains(" ".join(cv.skills), name) for name in names)
     if listed:
         for skill in cv.skills:
-            if any(_contains(skill, name) for name in names) and skill in cv.raw_text:
+            if any(_contains(skill, name) for name in names) and _in_raw(skill, cv.raw_text):
                 return LISTED_CREDIT, skill, False
         for name in names:  # the skill is listed but not copied verbatim: quote the matching words found in the CV text
             m = re.search(re.escape(name), cv.raw_text, re.IGNORECASE)

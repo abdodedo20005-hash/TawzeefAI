@@ -145,6 +145,9 @@ def fake_extraction(system: str, user: str) -> dict:
             experience.append(current)
         elif current is not None and ln.startswith("•"):
             current["bullets"].append(ln.lstrip("• ").strip())
+        elif current is not None and current["bullets"]:
+            # a wrapped bullet: the continuation belongs to the bullet above it
+            current["bullets"][-1] = current["bullets"][-1] + " " + ln
     education = _education(text)
     out.update(skills=_skills(text), experience=experience, education=education, projects=_projects(lines), languages=[])
     return out
