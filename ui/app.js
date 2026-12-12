@@ -688,14 +688,15 @@ async function viewJobs(host) {
   const ask = async (jobId) => {
     const question = $('#ask-question').value.trim();
     if (!question) { toast('Type a question first.', 'err'); return; }
-    log.insertAdjacentHTML('afterbegin', `<div class="bubble me"><span class="who">You</span><div>${esc(question)}</div></div>`);
+    log.insertAdjacentHTML('beforeend', `<div class="bubble me"><span class="who">You</span><div>${esc(question)}</div></div>`);
     const pending = document.createElement('div');
     pending.className = 'bubble';
     pending.innerHTML = '<div class="skeleton" style="width:70%"></div><div class="skeleton" style="width:45%"></div>';
-    log.prepend(pending);
+    log.appendChild(pending);
     try {
       const answer = await api('/jobs/ask', { method: 'POST', body: { question, job_id: jobId } });
       pending.outerHTML = answerBubble(answer);
+      log.lastElementChild?.scrollIntoView({ block: 'nearest' });
     } catch {
       pending.remove();
     }
@@ -753,14 +754,15 @@ async function viewPolicy(host) {
     const question = $('#policy-question').value.trim();
     if (!question) { toast('Type a question first.', 'err'); return; }
     if ($('.empty', log)) log.innerHTML = '';
-    log.insertAdjacentHTML('afterbegin', `<div class="bubble me"><span class="who">You</span><div dir="auto">${esc(question)}</div></div>`);
+    log.insertAdjacentHTML('beforeend', `<div class="bubble me"><span class="who">You</span><div dir="auto">${esc(question)}</div></div>`);
     const pending = document.createElement('div');
     pending.className = 'bubble';
     pending.innerHTML = '<div class="skeleton" style="width:80%"></div>';
-    log.prepend(pending);
+    log.appendChild(pending);
     try {
       const answer = await api('/policy/ask', { method: 'POST', body: { question } });
       pending.outerHTML = answerBubble(answer);
+      log.lastElementChild?.scrollIntoView({ block: 'nearest' });
     } catch {
       pending.remove();
     }

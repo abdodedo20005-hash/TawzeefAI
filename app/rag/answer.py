@@ -208,18 +208,24 @@ def rank_jobs(db: Session, question: str, k: int = 3, mode: str = "hybrid_filter
 
 
 def answer_job_question(question: str) -> PolicyAnswer:
-    """A candidate asks about jobs without naming one ("which role needs OpenCV?"): answer with the best matching job."""
+    """A candidate asks about jobs without naming one ("which role needs OpenCV?"): answer with the best matching job.
+
+    The best-retrieval job is only a first guess: if the answer is not grounded in it, the next ranked job is tried
+    before the question is refused, so a term that lives in one job description is still found.
+    """
     with SessionLocal() as db:
-        ranked = rank_jobs(db, question, k=3)
+        ranked = rank_jobs(db, question, k=6)
         if not ranked:
             return PolicyAnswer(answer=JOB_NOT_FOUND["ar" if is_arabic(question) else "en"], sources=[], found=False)
-        best = ranked[0][0]
-        title = db.get(Job, best).title
-        hits = retrieve(db, question, doc_types={"job_description"}, job_id=best, k=3)
-        known = collection_stems(db, {"job_description"}, best)
-    answer = answer_from_hits(question, hits, known, coverage_min=JOB_COVERAGE_MIN, not_found=JOB_NOT_FOUND, use_llm=False)
-    if not answer.found:
-        return answer
-    others = ", ".join(j for j, _ in ranked[1:])
-    prefix = f"Best match: {title} ({best})." + (f" Also consider: {others}." if others else "")
-    return PolicyAnswer(answer=f"{prefix} {answer.answer}", sources=answer.sources, found=True)
+        for best, _score in ranked:
+            title = db.get(Job, best).title
+            hits = retrieve(db, question, doc_types={"job_description"}, job_id=best, k=3)
+            known = collection_stems(db, {"job_description"}, best)
+            answer = answer_from_hits(question, hits, known, coverage_min=JOB_COVERAGE_MIN,
+                                      not_found=JOB_NOT_FOUND, use_llm=False)
+            if not answer.found:
+                continue
+            others = ", ".join(j for j, _ in ranked if j != best)
+            prefix = f"Best match: {title} ({best})." + (f" Also consider: {others}." if others else "")
+            return PolicyAnswer(answer=f"{prefix} {answer.answer}", sources=answer.sources, found=True)
+        return PolicyAnswer(answer=JOB_NOT_FOUND["ar" if is_arabic(question) else "en"], sources=[], found=False)

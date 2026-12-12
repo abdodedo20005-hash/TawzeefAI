@@ -17,7 +17,7 @@ STOP_EN = set("""a an the and or of to in on at for from by with without about a
 should would will may might must i me my we our you your he she it its they them their this that these those there here what which who whom
 whose when where why how any some all each per not no than then so if into out up down over under also just only very more most such
 get got getting have has had many much long often number amount tell explain describe please allowed give take company
-during need needs needed want mean role roles position positions""".split())
+during need needs needed want mean role roles position positions job jobs""".split())
 STOP_AR = set(w.translate(_AR_MAP) for w in """في من الي علي عن ان او و ثم لكن هل ما ماذا كيف متي اين لماذا مين ايه ازاي امتي فين ليه كام قد
 انا انت هو هي احنا هما ده دي دا ديه بتاع بتاعه عايز عاوز اقدر يمكن ممكن لو لما اذا كل بعض فيه فى لي لنا ليا عندي عندنا بيعمل
 بياخد بياخدها ياخد يعمل يحصل اعمل اروح""".split())
