@@ -50,7 +50,7 @@
 - [x] M4: the graph keeps the LangGraph path and the plain-loop fallback, and both record the same reports | app/agents/graph.py | same-route test on both engines
 - [x] M5: one audit event per agent, the identity values scrubbed from every detail, plus `GET /applications/{id}/agents` for HR | app/agents/orchestrator.py, app/routers/applications.py | audit-has-no-PII test
 - [x] M6: `python manage.py agents` runs the whole pipeline on sample CVs with no key and prints every report | scripts/agents_demo.py | run it
-- [ ] M7: run the agents on a real provider and record what changes (needs a key in `.env`: `LLM_PROVIDERS=groq,gemini`) | .env (never read it) | the `[llm]` tag on every agent, numbers saved in evaluation/results
+- [x] M7: run the agents on a real provider and record what changes (needs a key in `.env`: `LLM_PROVIDERS=groq,gemini`) | .env (never read it) | the `[llm]` tag on every agent, numbers saved in evaluation/results
 
 ## After the freeze (27 Nov): pick at most 3
 - [x] X1: adverse impact ratio (four-fifths rule) report on the bias set | evaluation/

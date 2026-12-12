@@ -132,23 +132,39 @@ document and section that must be cited plus the key facts the answer must conta
 (company car, office dogs, stock options, sabbaticals, childcare vouchers, MBA tuition, relocation, internships, career
 break, parking, housing allowance, yachts).
 
-**Measured** (`python -m evaluation.run_policy --all-modes`, saved to `evaluation/results/policy_<date>.json`, fake
-embeddings):
+**Measured** (`python -m evaluation.run_policy --all-modes --save`, 2026-12-12, saved to
+`evaluation/results/policy_<date>.json`, fake embeddings):
 
 | Setting | Answer accuracy | Citation accuracy | Answered | Refusal accuracy |
 |---|---|---|---|---|
-| vector | 0.553 | 0.553 | 0.847 | 0.917 |
-| hybrid | 0.647 | 0.647 | 0.941 | 0.917 |
-| hybrid_filter | 0.741 | 0.788 | 0.941 | 0.917 |
-| **hybrid_filter_rerank (production)** | **0.800** | **0.824** | **0.965** | **0.917** |
+| vector | 0.553 | 0.553 | 0.847 | 1.000 |
+| hybrid | 0.647 | 0.647 | 0.941 | 1.000 |
+| hybrid_filter | 0.741 | 0.788 | 0.941 | 1.000 |
+| **hybrid_filter_rerank (production)** | **0.800** | **0.824** | **0.965** | **1.000** |
 
-Per area at the production setting: privacy 1.0, safety 1.0, IT 1.0, benefits 0.875, remote 0.875, grievance 0.857,
-conduct 0.833, leave 0.778, performance 0.714, handbook 0.667, resignation 0.571, expenses 0.50. The remaining misses are
-sentence-level (the right section is retrieved but the wrong sentence inside it is quoted).
+All twelve unanswerable questions are refused at every setting, which is what the refusal column of 1.000 means: the
+gates, not the model, decide that a question is off-topic.
 
-The older handbook evaluation (`python -m evaluation.run_rag --split test`, 40 questions from `evaluation/data/qa.json`)
-is kept and measured separately so the two corpora never mix: hit@3 1.0, citation 0.92, key facts 0.68, answered 0.96,
-not-found 0.8, job top-1 0.7, job top-3 1.0.
+Per area at the production setting, from the 2026-12-05 run (the same 0.800 answer accuracy): privacy 1.0, safety 1.0,
+IT 1.0, benefits 0.875, remote 0.875, grievance 0.857, conduct 0.833, leave 0.778, performance 0.714, handbook 0.667,
+resignation 0.571, expenses 0.50. The remaining misses are sentence-level (the right section is retrieved but the wrong
+sentence inside it is quoted).
+
+The older handbook evaluation (`python -m evaluation.run_rag --split test`, 40 questions from `evaluation/data/qa.json`,
+2026-12-12) is kept and measured separately so the two corpora never mix:
+
+| Setting | hit@3 | Citation | Key facts | Answered | Not-found | Job top-1 | Job top-3 |
+|---|---|---|---|---|---|---|---|
+| vector | 0.72 | 0.56 | 0.40 | 0.84 | 1.00 | 0.70 | 0.80 |
+| hybrid | 0.88 | 0.72 | 0.56 | 0.92 | 1.00 | 0.90 | 1.00 |
+| hybrid_filter | 1.00 | 0.84 | 0.64 | 0.84 | 1.00 | 0.90 | 0.90 |
+| **hybrid_filter_rerank (production)** | **1.00** | **0.84** | **0.68** | **0.84** | **1.00** | **0.90** | **1.00** |
+
+Retrieval stops being the bottleneck on this set: hit@3 is 1.0 at both filtered settings. The loss that remains is in
+turning the right section into the right sentence, which is what keeps key facts at 0.68. The filter is not a free win
+either: it answers fewer questions than plain hybrid (0.84 against 0.92) and costs one job top-3 case, while gaining on
+citation and key facts. Production runs `hybrid_filter_rerank`; its answered rate of 0.84 is below plain hybrid, and that
+is the trade-off to know when reading this table.
 
 ## 5. The six agents
 
@@ -255,11 +271,12 @@ The weights in the reference screener are illustrative, not fitted: the point is
 prediction of any employer's behaviour.
 
 **Ranking** (`python -m evaluation.run_ranking --split dev|test`) runs the real pipeline (extract → parse → mask → score)
-over `evaluation/data/ranking_cases.json`: **dev 6/6, test 8/10**. The two remaining test cases have expected orders the
-case file itself marks as DRAFT and contradicting the tier rationale. Weights are tuned on dev only; the dev split is
-saturated (6/6 under every setting tried), which is why the v3 rebalance was chosen on principle and then measured on test.
-The committed file `evaluation/results/ranking_test_2026-12-07.json` (8/10) is the v3 run: v4 and v5 changed the weights and
-the cap afterwards, so re-run `python -m evaluation.run_ranking --split test` before quoting a ranking number.
+over `evaluation/data/ranking_cases.json`: **dev 6/6, test 8/10 on config v5, re-measured on 2026-12-12**. The two
+remaining test cases have expected orders the case file itself marks as DRAFT and contradicting the tier rationale.
+Weights are tuned on dev only; the dev split is saturated (6/6 under every setting tried), which is why the v3 rebalance
+was chosen on principle and measured on test, and why v4 and v5 were measured on test afterwards without retuning on it.
+Quote the date with the number: the result files are dated, and a weight change makes an older file a measurement of a
+rubric that no longer exists.
 
 ## 7. Security
 
@@ -302,10 +319,16 @@ the cap afterwards, so re-run `python -m evaluation.run_ranking --split test` be
 | `python -m evaluation.run_adverse_impact [--save]` | four-fifths rule over selection rates, rubric and naive control | printed, `evaluation/results/adverse_impact_<date>.json` with `--save` |
 | `python -m evaluation.run_cost [--limit N] [--job ID]` | latency per stage, estimated tokens and cost per CV | `evaluation/results/cost_latency_<date>.json` |
 
-Measured on 20 CVs with the fake parser (`run_cost`): median 202 ms per CV, p95 258 ms, about 732 tokens per CV, total
-about $0.0015 at an assumed $0.10 per million tokens. Tokens are estimated from character counts (the LLM wrapper does not
-report provider usage) and the price is a constant in the script, so treat the money column as an order of magnitude, not
-an invoice. The System page shows the latest run as a card with the per-CV table.
+**Clear `.llm_cache` before you measure.** The disk cache is not invalidated when the parser or the scoring code changes,
+so a stale cache silently reproduces the old numbers and makes a re-measurement look like a result. Every figure in this
+section was measured with the cache cleared.
+
+Measured on 20 CVs (`run_cost`, 2026-12-12, config v5): median 10,630 ms per CV, p95 14,996 ms, about 767 tokens per
+CV, total about $0.0015 at an assumed $0.10 per million tokens. The pipeline is longer than when the earlier figure of
+roughly 200 ms was taken: about five model calls now sit in the path of every CV, where that figure measured a parse and a
+score with the fake parser. Tokens are estimated from character counts (the LLM wrapper does not report provider usage) and
+the price is a constant in the script, so treat the money column as an order of magnitude, not an invoice. The System page
+shows the latest run as a card with the per-CV table.
 
 ## 9. Setup
 
@@ -539,10 +562,13 @@ and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
   fake provider. The result files do not record their provider, so check the date against `docs/PROJECT_STATE.md`.
 - **Live Gmail send is unverified.** The Gmail sender is implemented behind the same interface as the console sender; a
   real send needs a Google app password.
-- **The six agents were run against the fake provider and a scripted fake model, not a real one.** The prompts,
-  the schemas, the fallback rules, the halt paths and the audit trail are covered by tests; what a real Groq or
-  Gemini answer looks like is not, because no key was available. `python manage.py agents` with a key in `.env`
-  shows it, and the `[llm]` tag next to an agent proves the model answered.
+- **The six agents have now run on a real model, but their answer quality is not measured.** The whole pipeline ran
+  end to end on the configured provider (Groq, `LLM_PROVIDERS=groq,gemini`) over the 20 CVs of the cost run on
+  2026-12-12: median 10.6 s and p95 15.0 s per CV, about 767 tokens per CV. That latency is five real model calls per
+  CV, not the fake parser. What the run does not establish is how good a real model's report is: the prompts, the
+  schemas, the fallback rules, the halt paths and the audit trail are covered by tests, but nobody has scored the
+  reports themselves against a rubric. `python manage.py agents` prints the `[llm]` tag next to each agent, which is
+  how you see the model answered.
 - **Cost figures are estimates** (tokens from characters, a price constant in `evaluation/run_cost.py`).
 - **Login throttling is in-process**: several workers each keep their own counters.
 - The demo company and every CV are synthetic; do not add real personal data to `data/`.
@@ -566,10 +592,10 @@ and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
 
 ## 17. Roadmap status
 
-`docs/ROADMAP.md` is the live list. Two items are open, and both need a credential this machine does not have: **D4**, a
-live Gmail send (`EMAIL_SENDER=gmail` + `GMAIL_USER` + `GMAIL_APP_PASSWORD`, then book an interview and confirm the email
-arrives), and **M7**, the six agents run against a real provider (`LLM_PROVIDERS=groq,gemini`, then check the `[llm]` tag
-on every report). Recent additions: the six-agent screening layer (`docs/MULTI_AGENT.md`, and
+`docs/ROADMAP.md` is the live list. One item is open: **D4**, a live Gmail send (`EMAIL_SENDER=gmail` + `GMAIL_USER` +
+`GMAIL_APP_PASSWORD`, then book an interview and confirm the email arrives). **M7** is done: the six agents ran end to end
+on the configured real provider (Groq) over 20 CVs on 2026-12-12, at a median of 10.6 s and a p95 of 15.0 s per CV.
+Recent additions: the six-agent screening layer (`docs/MULTI_AGENT.md`, and
 `docs/DEFENSE_MULTI_AGENT_AR.md` in Arabic for the discussion), the policy corpus and grounded policy assistant, the
-scoring rubric v5 (the committed test ranking of 8/10 is the earlier v3 run, see section 6), the security review, and
+scoring rubric v5 (test ranking 8/10, re-measured on config v5 on 2026-12-12), the security review, and
 per-CV cost and latency in the evaluation page.
