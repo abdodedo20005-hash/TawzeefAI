@@ -36,13 +36,16 @@ app/                the backend
                     fake_parser.py, mask.py, fake_detector.py, service.py (the ingest use case)
   scoring/score.py  the scoring rubric (evidence-aware skill credit, experience, projects, education)
   rag/              index.py (chunks), corpus.py (policy markdown), retrieve.py (four modes), answer.py, text.py
-  agents/graph.py   LangGraph orchestrator: score -> route -> shortlist or hr_review (never rejects)
+  agents/           the six agents: base.py (tools -> prompt -> model -> fallback), prompts.py, tools.py,
+                    reports.py (validated outputs), parser_agent.py, screening_agent.py, ranking_agent.py,
+                    bias_agent.py, policy_agent.py, orchestrator.py (order + hard rules + writes),
+                    graph.py (LangGraph wiring, and the same nodes as a plain loop)
   scheduling/       slots.py (atomic booking), email.py (console or Gmail SMTP)
   routers/          auth, applications, hr, admin, jobs, rag, scheduling
 ui/                 the frontend: index.html, app.js, styles.css, favicon.svg (no build step, no framework)
 data/               synthetic data: jobs, CVs + metadata, bias variants, invalid files, handbook, policy corpus, config
 evaluation/         measurement scripts and their committed results (evaluation/results/*.json)
-tests/              pytest suite (479 tests collected)
+tests/              pytest suite (518 tests collected)
 scripts/            validate_data.py, secrets_scan.py, check_llm.py, project_status.py, build_handbook.py, build_qa.py,
                     build_hire_patterns.py, cv_factory.py
 docs/               ROADMAP.md, PROJECT_STATE.md, DECISIONS.md, MODULE_A_NOTES.md, CHECKPOINT2.md
@@ -50,7 +53,8 @@ docs/               ROADMAP.md, PROJECT_STATE.md, DECISIONS.md, MODULE_A_NOTES.m
 
 Request flow for a CV: `POST /applications/{id}/cv` → `ingest/validate.py` (type, size, text layer, password) →
 `ingest/extract.py` (visible + hidden text) → `ingest/injection.py` → `ingest/parse.py` (LLM or fake parser) →
-`ingest/mask.py` → `agents/graph.py` (score, route) → `Score`, `StatusHistory`, `AuditLog`.
+`ingest/mask.py` → `agents/` (six agents: parse, screen, rank, audit bias, check policy, route) → `Score`,
+`StatusHistory`, `AuditLog`.
 
 ## 3. Features by role
 
@@ -142,7 +146,67 @@ The older handbook evaluation (`python -m evaluation.run_rag --split test`, 40 q
 is kept and measured separately so the two corpora never mix: hit@3 1.0, citation 0.92, key facts 0.68, answered 0.96,
 not-found 0.8, job top-1 0.7, job top-3 1.0.
 
-## 5. Scoring and ranking
+## 5. The six agents
+
+The screening step (everything that happens after a CV is parsed and masked) is a multi-agent system: five specialist
+agents, each with its own role, its own system prompt, its own tools and one validated output shape, coordinated by an
+orchestrator over one shared state.
+
+| Agent | The question it answers | Its tools | Its output |
+|---|---|---|---|
+| Parser | what is in this CV? | `read_masked_profile` | `ParserOutput` |
+| Screening | is this CV safe and honest to screen automatically? | `read_profile_flags`, `scan_text_for_hidden_instructions`, `is_duplicate_cv` | `ScreeningOutput` |
+| Ranking | how well does this candidate fit this job, and what should happen next? | `read_rubric_score`, `read_job_requirements`, `shortlist_threshold` | `RankingOutput` |
+| Bias Auditor | did the masking hold, and does the recommendation rest on job-relevant evidence? | `list_identity_fields`, `find_identity_leaks`, `read_rubric_score` | `BiasAuditOutput` |
+| Policy | does the company's own policy allow this decision? | `search_policy` (RAG over `data/knowledge/policy`) | `PolicyCheckOutput` |
+| Orchestrator | what runs when, and what may the answers change? | the five agents, `can_transition`, the audit log | the route: `shortlisted` or `hr_review` |
+
+**Why this is multi-agent and not a pipeline.** Each agent collects its own evidence with its own tools, sends its own
+prompt, and must answer in its own Pydantic schema (`app/llm.py::complete_json` validates it). The orchestrator's
+behaviour depends on what comes back: a `suspicious` verdict from the Screening agent changes the path, and an `hr_review`
+recommendation from any agent changes the route. A pipeline computes the same thing every time whatever its steps said;
+here a different answer from an agent produces a different outcome.
+
+**The four rules are code, not prompt text** (`app/agents/orchestrator.py`), so a model that ignores its prompt cannot
+break them:
+
+1. the route is `shortlisted` only when the threshold rule and every agent agree; one agent asking for a human is enough
+   to send the case to `hr_review`;
+2. a CV the ingest layer flagged (`possible_injection`, `hidden_text`, `duplicate_cv`) is halted right after the Screening
+   agent: the Ranking, Bias and Policy agents never run, so the suspicious text is never read as a job application, and
+   the case is not even scored;
+3. `rejected` is not reachable from the pipeline. Only HR can reject, and only with a written reason (`app/status.py`);
+4. every status change goes through `can_transition` and is written to `status_history` and to the audit log, with one
+   `agent_report` event per agent, and everything happens in the caller's single transaction.
+
+The numeric score never comes from a model: `app/scoring/score.py` computes it deterministically and the Ranking agent is
+given that result to explain. The bias auditor is told which identity fields the original CV contained, as **field names
+only**; it never receives a name, a place or a university, so nothing can leak into a prompt or into the audit log.
+
+**When there is no model** (`LLM_PROVIDER=fake`, no key, a rate limit, or an answer that does not match the schema) every
+agent falls back to its own deterministic rule and produces the same output shape, so the pipeline always completes. Each
+report records `used_llm`, and the demo prints it, so a run without a model can never be mistaken for a model run.
+
+**Cost.** Five model calls per CV, each a small JSON object (the prompts carry the masked CV and the rubric result, never
+the raw document). `LLM_MAX_CALLS` in `.env` still caps a process, and the disk cache (`LLM_CACHE_DIR`) makes a repeated
+evaluation free.
+
+**See it run.**
+
+```
+python manage.py agents          # three sample CVs, no key needed: prints every agent's report and the route
+python manage.py agents 17 73    # pick the CV numbers you want
+```
+
+The same reports are available over the API for HR: `GET /applications/{id}/agents` returns the orchestrator decision and
+the five agent reports, and the audit log keeps the same rows under the action `agent_report`.
+
+**Files.** `app/agents/reports.py` (the validated outputs), `prompts.py` (one prompt per agent), `tools.py` (the tools),
+`base.py` (the run loop: tools, prompt, model, fallback), `parser_agent.py`, `screening_agent.py`, `ranking_agent.py`,
+`bias_agent.py`, `policy_agent.py`, `orchestrator.py` (the sixth agent: order, hard rules, database writes), `graph.py`
+(LangGraph wiring plus the plain-loop fallback). `docs/MULTI_AGENT.md` walks through one candidate end to end.
+
+## 6. Scoring and ranking
 
 `data/config/scoring_config.json` (version 3) holds the weights and every rule:
 
@@ -184,7 +248,7 @@ over `evaluation/data/ranking_cases.json`: **dev 6/6, test 8/10**. The two remai
 case file itself marks as DRAFT and contradicting the tier rationale. Weights are tuned on dev only; the dev split is
 saturated (6/6 under every setting tried), which is why the v3 rebalance was chosen on principle and then measured on test.
 
-## 6. Security
+## 7. Security
 
 - **Auth**: OAuth2 password flow, JWT HS256, 60-minute expiry, bcrypt password hashing (12 rounds). The role always comes
   from the database row, never from the token. `APP_ENV=production` refuses to start with the development `JWT_SECRET` or
@@ -198,7 +262,7 @@ saturated (6/6 under every setting tried), which is why the v3 rebalance was cho
 - **Login throttling**: failed attempts are counted per (email, client IP) in a sliding window (`LOGIN_MAX_ATTEMPTS`=10,
   `LOGIN_WINDOW_SECONDS`=300) and refused with 429 + `Retry-After`; a successful login clears the counter. Disabled when
   `APP_ENV=test`. The limiter is in-process; a multi-worker deployment needs a shared store behind the same interface.
-- **Masking**: see section 5. Personal data is only returned with `include_pii=true` (HR/admin) and that view is audited.
+- **Masking**: see section 6. Personal data is only returned with `include_pii=true` (HR/admin) and that view is audited.
 - **Prompt-injection detection** (`app/ingest/injection.py`): deterministic rules (English and Arabic) over both the visible
   text and the hidden text layer of PDF/DOCX files. A CV with `possible_injection` or `hidden_text` can never be
   shortlisted automatically; it goes to `hr_review`.
@@ -212,7 +276,7 @@ saturated (6/6 under every setting tried), which is why the v3 rebalance was cho
 - **Audit log**: append-only in PostgreSQL (a trigger refuses UPDATE, DELETE and TRUNCATE); every decision, denial, PII view
   and status change is recorded.
 
-## 7. Evaluation and cost/latency
+## 8. Evaluation and cost/latency
 
 | Command | What it measures | Output |
 |---|---|---|
@@ -230,7 +294,7 @@ about $0.0015 at an assumed $0.10 per million tokens. Tokens are estimated from 
 report provider usage) and the price is a constant in the script, so treat the money column as an order of magnitude, not
 an invoice. The System page shows the latest run as a card with the per-CV table.
 
-## 8. Setup
+## 9. Setup
 
 **Python 3.12 (64-bit) is required.** It is what the Dockerfile (`python:3.12-slim`) and CI use, and it is the
 interpreter the suite was last run against. Build the venv below with it; do not use a newer major release.
@@ -288,7 +352,7 @@ Environment variables (read by `app/config.py`; the common ones are also listed 
 | `EMBEDDING_MODEL`, `EMBEDDING_DIM` | real embedding model and its dimension | `BAAI/bge-m3`, `1024` |
 | `TEST_DATABASE_URL` | test-suite database; set it to PostgreSQL to run the whole suite there | empty (SQLite in memory) |
 
-## 9. `manage.py` commands
+## 10. `manage.py` commands
 
 | Command | What it does |
 |---|---|
@@ -302,9 +366,10 @@ Environment variables (read by `app/config.py`; the common ones are also listed 
 | `python manage.py data` | validate every dataset (`scripts/validate_data.py`) |
 | `python manage.py llm-check` | one tiny real request to prove the configured LLM key works (refuses to pretend) |
 | `python manage.py index` | rebuild the RAG search index |
+| `python manage.py agents` | run the six-agent pipeline on sample CVs and print every agent's report (no key needed) |
 | `python manage.py status` | branch, changes, tests, data and roadmap status |
 
-## 10. Running the UI and the demo logins
+## 11. Running the UI and the demo logins
 
 `python manage.py api`, then open `http://localhost:8000/` (API docs at `/docs`, health at `/health`). The API serves
 `ui/` itself: one command, one port, no build step.
@@ -319,7 +384,7 @@ Demo accounts, all with the password in `SEED_PASSWORD` (default `ChangeMe123!`)
 | `hr@tawzeef.example.com` | hr | Dashboard |
 | `admin@tawzeef.example.com` | admin | Dashboard |
 
-## 11. Docker and docker-compose
+## 12. Docker and docker-compose
 
 `Dockerfile`: `python:3.12-slim`, `pip install -r requirements.txt`, copy the repo, expose 8000, run
 `uvicorn app.main:app --host 0.0.0.0 --port 8000`. `.dockerignore` keeps `.env`, `.venv`, `dev.db`, `.git`, caches,
@@ -337,7 +402,7 @@ docker compose up --build
 CI's `docker-smoke` job does exactly this with a generated `.env`, waits for `/health`, seeds, logs in as HR and asserts a
 candidate is refused on `/hr/ping`.
 
-## 12. PostgreSQL and pgvector
+## 13. PostgreSQL and pgvector
 
 Set `DATABASE_URL=postgresql+psycopg://user:password@host:5432/tawzeefai`. On standalone PostgreSQL, `init_db` creates the `vector`
 extension, the `chunks.embedding` column, a generated `tsvector` column for keyword search, and the audit-log triggers that
@@ -425,7 +490,7 @@ Expect one returned row. The demo seed command is reserved for standalone local 
 exercise Auth profile triggers, database permissions, Storage RLS and role transitions in transactions
 that roll back the test rows.
 
-## 13. Testing
+## 14. Testing
 
 ```bash
 python manage.py test          # pytest -q
@@ -433,21 +498,21 @@ python manage.py data          # dataset validation (also inside the suite)
 python scripts/secrets_scan.py # no committed secrets (also inside the suite and in CI)
 ```
 
-**479 tests collected: 476 passed, 3 skipped** (the three need a real PostgreSQL). What is covered:
+**518 tests collected: 516 passed, 2 skipped** (the two need a real PostgreSQL). What is covered:
 
 | Area | Tests | Examples |
 |---|---|---|
 | ingest | 227 | validation codes, extraction, hidden text, injection, parsing, masking, upload API |
 | RAG | 46 | chunk structure, policy bank quality gate, citations, refusals, job ranking |
-| scoring | 5 | skill credit, evidence quotes, breakdown, flags |
+| scoring | 10 | skill credit, evidence quotes, breakdown, flags |
 | scheduling | 6 | atomic booking, double booking, past slots |
-| agents | 12 | orchestrator never rejects, status transitions, audit |
-| root | 183 | auth, RBAC, IDOR, security review, contracts, journey, metrics, hardening, data validation, LLM chain |
+| agents | 29 | the six agents (each schema, each fallback, each tool), the orchestrator's halt paths, the never-reject rule, status transitions, audit, the agent trace endpoint |
+| root | 200 | auth, RBAC, IDOR, security review, contracts, journey, metrics, hardening, data validation, LLM chain |
 
 CI (`.github/workflows/ci.yml`) runs two jobs: `test` (pgvector service, `validate_data.py`, `secrets_scan.py`, `pytest`)
 and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
 
-## 14. Known limits and what is not verified here
+## 15. Known limits and what is not verified here
 
 - **No real Docker run.** The Dockerfile, `.dockerignore` and `docker-compose.yml` were read and linted (YAML parses,
   service and volume references are consistent), but no Docker daemon was available: the image build and `compose up`
@@ -458,11 +523,15 @@ and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
   lower bounds for the pipeline, not the quality of a real embedding model or a real LLM.
 - **Live Gmail send is unverified.** The Gmail sender is implemented behind the same interface as the console sender; a
   real send needs a Google app password.
+- **The six agents were run against the fake provider and a scripted fake model, not a real one.** The prompts,
+  the schemas, the fallback rules, the halt paths and the audit trail are covered by tests; what a real Groq or
+  Gemini answer looks like is not, because no key was available. `python manage.py agents` with a key in `.env`
+  shows it, and the `[llm]` tag next to an agent proves the model answered.
 - **Cost figures are estimates** (tokens from characters, a price constant in `evaluation/run_cost.py`).
 - **Login throttling is in-process**: several workers each keep their own counters.
 - The demo company and every CV are synthetic; do not add real personal data to `data/`.
 
-## 15. Demo walkthrough
+## 16. Demo walkthrough
 
 1. `python manage.py seed` then `python manage.py api`, open `http://localhost:8000/`.
 2. Sign in as `candidate1` → **My applications** → apply to "Data Analyst" → upload a CV from `data/cvs/files/`
@@ -479,9 +548,10 @@ and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
 8. `python -m evaluation.run_policy --all-modes` and `python -m evaluation.run_ranking --split test` to reproduce the
    numbers in sections 4 and 5.
 
-## 16. Roadmap status
+## 17. Roadmap status
 
 `docs/ROADMAP.md` is the live list. Everything is ticked except one item that needs a credential this machine does not
 have: **D4**, a live Gmail send (`EMAIL_SENDER=gmail` + `GMAIL_USER` + `GMAIL_APP_PASSWORD`, then book an interview and
-confirm the email arrives). Recent additions: the policy corpus and grounded policy assistant, the scoring rubric v3
-(test ranking 8/10), the security review, and per-CV cost and latency in the evaluation page.
+confirm the email arrives). Recent additions: the six-agent screening layer (`docs/MULTI_AGENT.md`), the policy corpus
+and grounded policy assistant, the scoring rubric v3 (test ranking 8/10), the security review, and per-CV cost and latency
+in the evaluation page.

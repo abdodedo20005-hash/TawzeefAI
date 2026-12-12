@@ -34,7 +34,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="TawzeefAI", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="TawzeefAI", version="0.4.0", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(applications.router)
 app.include_router(hr.router)

@@ -88,6 +88,7 @@ MATRIX = [
     ("post", "/applications/{application_id}/book", {"slot_id": 1}, {"candidate"}),
     ("post", "/applications/{application_id}/cv", None, {"candidate"}),
     ("get", "/applications/{application_id}/profile", None, {"hr", "admin"}),
+    ("get", "/applications/{application_id}/agents", None, {"hr", "admin"}),
     ("post", "/hr/applications/{application_id}/score", None, {"hr", "admin"}),
     ("get", "/hr/jobs/{job_id}/ranking", None, {"hr", "admin"}),
     ("get", "/hr/applications/compare", None, {"hr", "admin"}),

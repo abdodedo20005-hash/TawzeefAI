@@ -11,7 +11,7 @@ from app.contracts import FileValidationError
 from app.db import get_db
 from app.agents.graph import PipelineError, run_application_pipeline
 from app.ingest.service import NotUploadable, ingest_cv
-from app.models import Application, CandidateProfile, Job, StatusHistory, User
+from app.models import Application, AuditLog, CandidateProfile, Job, StatusHistory, User
 from app.schemas import ApplicationCreate, ApplicationOut
 from app.security import get_accessible_application, require_role
 
@@ -46,6 +46,25 @@ def my_applications(user: Annotated[User, Depends(require_role("candidate"))],
 @router.get("/{application_id}", response_model=ApplicationOut)
 def get_application(app: Annotated[Application, Depends(get_accessible_application)]):
     return app
+
+
+@router.get("/{application_id}/agents")
+def agent_trace(application_id: int, user: Annotated[User, Depends(require_role("hr", "admin"))],
+                db: Annotated[Session, Depends(get_db)]):
+    """What each of the six agents reported for this application, plus the orchestrator's decision (HR/admin only).
+
+    The same rows the audit log holds, grouped in one place so a reviewer can see why a candidate was routed where
+    they were. No personal data is in them: the reports carry scores, signal names and field names only.
+    """
+    app = db.get(Application, application_id)
+    if app is None:
+        raise HTTPException(404, "Application not found")
+    rows = db.scalars(select(AuditLog)
+                      .where(AuditLog.action.in_(("agent_report", "application_screened")),
+                             AuditLog.entity == "application", AuditLog.entity_id == str(application_id))
+                      .order_by(AuditLog.id)).all()
+    return {"application_id": application_id, "status": app.status,
+            "runs": [{"action": row.action, "at": row.created_at, "details": row.details} for row in rows]}
 
 
 @router.get("/{application_id}/status")

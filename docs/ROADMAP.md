@@ -43,6 +43,15 @@
 - [x] D5: LangGraph orchestrator in app/agents/graph.py (validate -> parse -> mask -> score -> route -> HR interrupt -> schedule) with a Postgres checkpointer | app/agents | E2E test, no path to `rejected` without HR + reason
 - [x] D6: status tracker endpoint so a candidate can return and see where they stand | app/routers | tests
 
+## M: multi-agent layer (the screening step as six agents)
+- [x] M1: `app/agents/reports.py` + `prompts.py` + `tools.py` + `base.py`: one validated output, one prompt and its own tools per agent, with a deterministic fallback rule | app/agents | every agent validated by a test with and without a model
+- [x] M2: Parser, Screening, Ranking, Bias Auditor and Policy agents | app/agents/*_agent.py | `tests/agents/test_agents.py`
+- [x] M3: the Orchestrator owns the order, the halt path and every database write; a flagged CV stops before ranking and is never scored | app/agents/orchestrator.py | halt tests for possible_injection, hidden_text, duplicate_cv
+- [x] M4: the graph keeps the LangGraph path and the plain-loop fallback, and both record the same reports | app/agents/graph.py | same-route test on both engines
+- [x] M5: one audit event per agent, the identity values scrubbed from every detail, plus `GET /applications/{id}/agents` for HR | app/agents/orchestrator.py, app/routers/applications.py | audit-has-no-PII test
+- [x] M6: `python manage.py agents` runs the whole pipeline on sample CVs with no key and prints every report | scripts/agents_demo.py | run it
+- [ ] M7: run the agents on a real provider and record what changes (needs a key in `.env`: `LLM_PROVIDERS=groq,gemini`) | .env (never read it) | the `[llm]` tag on every agent, numbers saved in evaluation/results
+
 ## After the freeze (27 Nov): pick at most 3
 - [x] X1: adverse impact ratio (four-fifths rule) report on the bias set | evaluation/
 - [x] X2: skill-gap report and tailored interview questions per candidate | app/scoring

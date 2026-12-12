@@ -2,6 +2,35 @@
 
 Newest first. Versions follow the app version in `app/main.py`.
 
+## 0.4.0 - 2026-12-09
+
+### The screening step is a real multi-agent system
+- `app/agents/` now holds five specialist agents, each with its own role, its own system prompt (`prompts.py`), its own
+  tools (`tools.py`) and one validated Pydantic output (`reports.py`): **Parser** (structure the masked CV),
+  **Screening** (prompt injection, hidden text, duplicates), **Ranking** (explain the rubric score, recommend the next
+  step), **Bias Auditor** (did masking hold, is the recommendation job-related), **Policy** (RAG over the HR policy
+  corpus). `base.py` runs the same four steps for all of them: tools, prompt, one validated model answer, deterministic
+  fallback.
+- `app/agents/orchestrator.py` (the sixth agent) owns the order, the shared state, every database write and the hard
+  rules. A CV the ingest layer flagged is halted right after the Screening agent: Ranking, Bias and Policy never run and
+  the case is not scored, so an injected instruction never reaches an agent that judges the application. `rejected` is
+  still unreachable from the pipeline, and every transition still goes through `app.status.can_transition`.
+- A report can only add caution: the route is `shortlisted` only when the threshold rule and every agent agree, so one
+  `hr_review` from Ranking, Bias or Policy sends the case to a human. The numeric score still comes from
+  `app/scoring/score.py`, never from a model.
+- `app/agents/graph.py` keeps both engines (LangGraph and the plain loop, same nodes, same result) and adds
+  `run_application_pipeline_traced`, which returns every agent's report.
+- One audit event per agent (`agent_report`), the identity values of the original CV scrubbed out of every detail, and
+  `GET /applications/{id}/agents` for HR/admin to read the whole run in one place.
+- `python manage.py agents` (`scripts/agents_demo.py`) runs the pipeline on three sample CVs with no key and prints each
+  agent's report, its tools and whether the model or the fallback rule answered.
+- `docs/MULTI_AGENT.md` (English walkthrough) and `docs/DEFENSE_MULTI_AGENT_AR.md` (شرح بالعربي للمناقشة); README section 5.
+- Tests: `tests/agents/test_agents.py` (16) cover each agent's schema, each fallback, a model that tries to clear a
+  flagged CV, the halt path, a model that tries to shortlist a weak CV, the no-PII audit, the two engines and the new
+  endpoint. The suite is 514 tests, 512 passed, 2 skipped (the two need PostgreSQL).
+- Not changed on purpose: the rubric, the masking, the status machine, the API contracts of the existing endpoints, and
+  the pipeline's single transaction.
+
 ## 0.3.1 - 2026-12-07
 
 ### Code review: the bias control, the skipped tests, and small defects

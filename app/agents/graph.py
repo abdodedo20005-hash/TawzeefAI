@@ -1,37 +1,41 @@
-"""Orchestrator agent (LangGraph): takes a parsed application through scoring and decides what happens next.
+"""The screening graph: a parsed application goes through six agents and ends `shortlisted` or `hr_review`.
 
-Workflow (the AI recommends, HR decides):
-    load -> score -> screened -> route -+-> shortlist  (score >= threshold and nothing suspicious)
-                                        +-> hr_review  (low score, suspicious CV, duplicate CV, or empty profile)
+The agents themselves live in app/agents/*_agent.py and are coordinated by app/agents/orchestrator.py. This module only
+wires them into a graph and owns the two entry points, so the whole thing reads as one flow:
 
-Hard rules enforced here AND by tests:
+    load -> parser -> screening -> screened -+-> ranking -> bias -> policy -> decide -+-> shortlist
+                                             |                                       +-> hr_review
+                                             +-> hr_review   (a suspicious CV stops here)
+
+Hard rules (enforced in app/agents/orchestrator.py, checked by tests):
   * the orchestrator NEVER rejects: the only terminal statuses it can reach are `shortlisted` and `hr_review`;
   * every transition goes through app.status.can_transition and is written to status_history and to the audit log;
-  * a suspicious CV (hidden text / prompt injection) or a duplicate CV is never shortlisted automatically;
+  * a suspicious CV (hidden text / prompt injection) or a duplicate CV is never shortlisted automatically, and never
+    reaches the agents that would read it as a job application;
   * everything is stored in one database transaction: either the whole step happens or nothing does.
 
 LangGraph builds the graph when it is installed; otherwise the same node functions run in a plain loop (same result).
-Memory across sessions = the database: applications, status_history, scores (a candidate can come back and see where they stand).
+Memory across sessions = the database: applications, status_history, scores (a candidate can come back and see where
+they stand).
 """
 import logging
-from typing import Literal, TypedDict
+from typing import Callable, Literal, TypedDict
 
 from sqlalchemy.orm import Session
 
-from app.audit import log_event
+from app.agents.orchestrator import (  # noqa: F401  (REVIEW_FLAGS/SUSPICIOUS_FLAGS are re-exported on purpose)
+    REVIEW_FLAGS,
+    SUSPICIOUS_FLAGS,
+    Orchestrator,
+    PipelineError,
+)
+from app.agents.reports import AgentReport
 from app.contracts import MaskedCV, score_candidate
-from app.models import Application, CandidateProfile, Job, Score, StatusHistory
-from app.scoring.score import CONFIG
-from app.status import can_transition
 
 log = logging.getLogger("tawzeef.agents")
 
-SUSPICIOUS_FLAGS = {"possible_injection", "hidden_text"}
-REVIEW_FLAGS = SUSPICIOUS_FLAGS | {"duplicate_cv"}
-
-
-class PipelineError(ValueError):
-    """The application cannot go through the pipeline (missing, wrong status, no masked profile...)."""
+# the nodes, in the order the plain loop runs them
+NODE_ORDER = ("load", "parser", "screening", "screened", "ranking", "bias", "policy", "decide")
 
 
 class PipelineState(TypedDict, total=False):
@@ -39,9 +43,17 @@ class PipelineState(TypedDict, total=False):
     masked: dict
     job: dict
     profile_flags: list[str]
+    identity: dict  # identity values of the original CV: in memory only, never stored
+    agents: dict[str, AgentReport]
     score: dict
     route: Literal["shortlisted", "hr_review"]
     reasons: list[str]
+    halt: dict
+
+
+def _scorer(cv: MaskedCV, job: dict):
+    """Indirection so tests and the evaluation scripts can swap the rubric scorer (monkeypatched as score_candidate)."""
+    return score_candidate(cv, job)
 
 
 def _langgraph_available() -> bool:
@@ -52,82 +64,42 @@ def _langgraph_available() -> bool:
         return False
 
 
-def _move(db: Session, application: Application, new_status: str, note: str) -> None:
-    ok, message = can_transition(application.status, new_status, "system")
-    if not ok:
-        raise PipelineError(message)
-    application.status = new_status
-    db.add(StatusHistory(application_id=application.id, status=new_status, actor_id=None, actor_role="system", note=note))
-
-
-def _make_nodes(db: Session):
-    """The node functions close over the database session; each takes the state and returns the keys it changes."""
-
-    def load(state: PipelineState) -> PipelineState:
-        application = db.get(Application, state["application_id"])
-        profile = db.get(CandidateProfile, state["application_id"])
-        if application is None:
-            raise PipelineError("application not found")
-        if application.status != "parsed":
-            raise PipelineError(f"the pipeline starts from 'parsed', not '{application.status}'")
-        if profile is None or profile.masked_json is None:
-            raise PipelineError("no masked profile: the CV must be parsed first")
-        job = db.get(Job, application.job_id)
-        if job is None:
-            raise PipelineError("job not found")
-        return {"masked": profile.masked_json, "job": job.spec, "profile_flags": list(profile.flags or []), "reasons": []}
-
-    def score(state: PipelineState) -> PipelineState:
-        result = score_candidate(MaskedCV.model_validate(state["masked"]), state["job"])
-        db.add(Score(application_id=state["application_id"], total=result.total, breakdown=result.breakdown,
-                     evidence=[item.model_dump(mode="json") for item in result.evidence], flags=result.flags,
-                     config_version=result.config_version))
-        return {"score": result.model_dump(mode="json")}
-
-    def screened(state: PipelineState) -> PipelineState:
-        _move(db, db.get(Application, state["application_id"]), "screened", f"scored {state['score']['total']}")
-        return {}
-
-    def route(state: PipelineState) -> PipelineState:
-        masked, reasons = state["masked"], []
-        threshold = CONFIG["shortlist_threshold"]
-        total = state["score"]["total"]
-        bad = sorted(REVIEW_FLAGS & set(state["profile_flags"]))
-        if bad:
-            reasons.append("needs a human look at the CV: " + ", ".join(bad))
-        if not masked.get("skills") and not masked.get("experience"):
-            reasons.append("the profile is empty (nothing could be read from the CV)")
-        if total < threshold:
-            reasons.append(f"score {total} is below the shortlist threshold {threshold}")
-        return {"route": "hr_review" if reasons else "shortlisted", "reasons": reasons}
-
-    def finish(state: PipelineState) -> PipelineState:
-        application = db.get(Application, state["application_id"])
-        target = state["route"]
-        note = "; ".join(state["reasons"]) or f"score {state['score']['total']} >= threshold {CONFIG['shortlist_threshold']}"
-        _move(db, application, target, note)
-        log_event(db, action="application_screened", entity="application", entity_id=application.id, actor_role="system",
-                  details={"route": target, "total": state["score"]["total"], "threshold": CONFIG["shortlist_threshold"],
-                           "config_version": state["score"]["config_version"], "reasons": state["reasons"],
-                           "flags": state["score"]["flags"]}, commit=False)
-        return {}
-
-    return load, score, screened, route, finish
+def _make_nodes(db: Session) -> dict[str, Callable[[PipelineState], dict]]:
+    """One orchestrator per run, closing over the database session; each node takes the state and returns its changes."""
+    orchestrator = Orchestrator(db, _scorer)
+    return {
+        "load": orchestrator.load,
+        "parser": orchestrator.run_parser,
+        "screening": orchestrator.run_screening,
+        "screened": orchestrator.mark_screened,
+        "ranking": orchestrator.run_ranking,
+        "bias": orchestrator.run_bias,
+        "policy": orchestrator.run_policy,
+        "decide": orchestrator.decide,
+        # both terminal nodes are the same function: it reads the route from the state
+        "shortlist": orchestrator.finish,
+        "hr_review": orchestrator.finish,
+    }
 
 
 def _run_with_langgraph(db: Session, application_id: int) -> PipelineState:
     from langgraph.graph import END, START, StateGraph
 
-    load, score, screened, route, finish = _make_nodes(db)
+    nodes = _make_nodes(db)
     graph = StateGraph(PipelineState)
-    for name, fn in (("load", load), ("score", score), ("screened", screened), ("route", route),
-                     ("shortlist", finish), ("hr_review", finish)):
-        graph.add_node(name, fn)
+    for name in (*NODE_ORDER, "shortlist", "hr_review"):
+        graph.add_node(name, nodes[name])
     graph.add_edge(START, "load")
-    graph.add_edge("load", "score")
-    graph.add_edge("score", "screened")
-    graph.add_edge("screened", "route")
-    graph.add_conditional_edges("route", lambda state: "shortlist" if state["route"] == "shortlisted" else "hr_review",
+    graph.add_edge("load", "parser")
+    graph.add_edge("parser", "screening")
+    graph.add_edge("screening", "screened")
+    # a halted case skips ranking, bias and policy: the suspicious text never reaches an agent that judges the CV
+    graph.add_conditional_edges("screened", lambda state: "hr_review" if state.get("halt") else "ranking",
+                                {"ranking": "ranking", "hr_review": "hr_review"})
+    graph.add_edge("ranking", "bias")
+    graph.add_edge("bias", "policy")
+    graph.add_edge("policy", "decide")
+    graph.add_conditional_edges("decide", lambda state: "shortlist" if state["route"] == "shortlisted" else "hr_review",
                                 {"shortlist": "shortlist", "hr_review": "hr_review"})
     graph.add_edge("shortlist", END)
     graph.add_edge("hr_review", END)
@@ -135,18 +107,21 @@ def _run_with_langgraph(db: Session, application_id: int) -> PipelineState:
 
 
 def _run_sequential(db: Session, application_id: int) -> PipelineState:
+    """The same flow without LangGraph: same nodes, same branches, same result."""
+    nodes = _make_nodes(db)
     state: PipelineState = {"application_id": application_id}
-    for node in _make_nodes(db):
-        state.update(node(state))
+    for name in NODE_ORDER[:4]:  # load, parser, screening, screened
+        state.update(nodes[name](state))
+    if state.get("halt"):
+        state.update(nodes["hr_review"](state))
+        return state
+    for name in NODE_ORDER[4:]:  # ranking, bias, policy, decide
+        state.update(nodes[name](state))
+    state.update(nodes["shortlist" if state["route"] == "shortlisted" else "hr_review"](state))
     return state
 
 
-def run_application_pipeline(db: Session, application_id: int, engine: str | None = None) -> str:
-    """Run the screening pipeline for one PARSED application and return its new status ('shortlisted' or 'hr_review').
-
-    engine: 'langgraph' | 'sequential' | None (None = LangGraph when installed). Raises PipelineError when the application
-    cannot be processed; nothing is saved in that case.
-    """
+def _run(db: Session, application_id: int, engine: str | None) -> PipelineState:
     use_graph = (engine or ("langgraph" if _langgraph_available() else "sequential")) == "langgraph"
     try:
         state = (_run_with_langgraph if use_graph else _run_sequential)(db, application_id)
@@ -154,4 +129,21 @@ def run_application_pipeline(db: Session, application_id: int, engine: str | Non
     except Exception:
         db.rollback()
         raise
-    return state["route"]
+    return state
+
+
+def run_application_pipeline(db: Session, application_id: int, engine: str | None = None) -> str:
+    """Run the six-agent pipeline for one PARSED application and return its new status ('shortlisted' or 'hr_review').
+
+    engine: 'langgraph' | 'sequential' | None (None = LangGraph when installed). Raises PipelineError when the
+    application cannot be processed; nothing is saved in that case.
+    """
+    return _run(db, application_id, engine)["route"]
+
+
+def run_application_pipeline_traced(db: Session, application_id: int, engine: str | None = None) -> PipelineState:
+    """Same pipeline, same transaction, but returns the whole state: every agent's report and the reasons.
+
+    Used by `python manage.py agents` to show what each agent decided, and by tests that check an individual agent.
+    """
+    return _run(db, application_id, engine)

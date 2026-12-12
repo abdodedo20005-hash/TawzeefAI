@@ -6,6 +6,7 @@
   test          run pytest                                data        validate all datasets
   llm-check     test your LLM key with one tiny request    all-up      docker compose up --build (db + api)
   index         (re)build the RAG search index
+  agents        run the six-agent pipeline on sample CVs (no key needed)
   status        show branch, changes, tests, data and roadmap
 """
 import subprocess
@@ -22,6 +23,7 @@ CMDS = {
     "data": [sys.executable, "scripts/validate_data.py"],
     "llm-check": [sys.executable, "scripts/check_llm.py"],
     "index": [sys.executable, "-m", "app.rag.index"],
+    "agents": [sys.executable, "-m", "scripts.agents_demo"],
     "status": [sys.executable, "scripts/project_status.py"],
 }
 
