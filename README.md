@@ -48,7 +48,7 @@ app/                the backend
 ui/                 the frontend: index.html, app.js, styles.css, favicon.svg (no build step, no framework)
 data/               synthetic data: jobs, CVs + metadata, bias variants, invalid files, handbook, policy corpus, config
 evaluation/         measurement scripts and their committed results (evaluation/results/*.json)
-tests/              pytest suite (518 tests collected)
+tests/              pytest suite (528 tests collected)
 scripts/            validate_data.py, secrets_scan.py, check_llm.py, project_status.py, build_handbook.py, build_qa.py,
                     build_hire_patterns.py, cv_factory.py
 docs/               ROADMAP.md, PROJECT_STATE.md, DECISIONS.md, MULTI_AGENT.md, DEFENSE_MULTI_AGENT_AR.md,
@@ -140,15 +140,49 @@ break, parking, housing allowance, yachts).
 | vector | 0.553 | 0.553 | 0.847 | 1.000 |
 | hybrid | 0.647 | 0.647 | 0.941 | 1.000 |
 | hybrid_filter | 0.741 | 0.788 | 0.941 | 1.000 |
-| **hybrid_filter_rerank (production)** | **0.800** | **0.824** | **0.965** | **1.000** |
+| **hybrid_filter_rerank (production)** | **0.847** | **0.871** | **0.965** | **1.000** |
 
 All twelve unanswerable questions are refused at every setting, which is what the refusal column of 1.000 means: the
 gates, not the model, decide that a question is off-topic.
 
-Per area at the production setting, from the 2026-12-05 run (the same 0.800 answer accuracy): privacy 1.0, safety 1.0,
+Per area at the production setting, from the 2026-12-05 run: privacy 1.0, safety 1.0,
 IT 1.0, benefits 0.875, remote 0.875, grievance 0.857, conduct 0.833, leave 0.778, performance 0.714, handbook 0.667,
 resignation 0.571, expenses 0.50. The remaining misses are sentence-level (the right section is retrieved but the wrong
 sentence inside it is quoted).
+
+**Paraphrase set (how people actually type).** `evaluation/data/policy_paraphrases.json` holds 88 questions in the
+wording an employee would really use: 74 answerable, three to four phrasings per area across all twelve policy documents,
+in Arabic and English, plus the 14 unanswerable ones. A positive passes when the answer is found, cites the expected
+document and section, and carries the expected fact; a negative passes when it is refused with no source.
+
+`python manage.py eval-policy` runs them through the real answer path and prints pass or fail per question with the
+reason, then per topic, per language and the totals, and exits 1 if a question the policy does not cover is answered.
+`--topic leave`, `--lang ar`, `--id resign-ar-3` narrow it, `--save` writes `evaluation/results/policy_paraphrases_<date>.json`.
+
+| Topic | Passed | Topic | Passed |
+|---|---|---|---|
+| leave | 8/8 | grievance | 6/6 |
+| hours | 5/6 | resignation | 6/6 |
+| remote | 6/6 | privacy | 6/6 |
+| expenses | 6/6 | safety | 6/6 |
+| conduct | 6/6 | IT | 6/6 |
+| benefits | 6/6 | **unanswerable (must refuse)** | **14/14** |
+| performance | 6/6 | **total** | **87/88** |
+
+English 43/44, Arabic 44/44. The set scored 52/88 before this work and 87/88 now. The one remaining failure is
+`hours-en-3` ("when is payday"): it finds the right document and the wrong section, citing 4.3 Salary review instead of
+4.1 Pay cycle, because both sections talk about pay dates and the two scores are a thousandth apart. It is a known
+failure, not a refusal, and the honest fix is a "pay date" concept in the lexicon rather than a threshold change.
+
+**How a question is matched.** Two layers, and the order matters. The deterministic layer is a phrase map and an
+Arabic-to-English lexicon: `paid time off`, `days off` and `pto` become annual leave, `شهادة خبرة` becomes reference,
+`الشغل من البيت` becomes home workstation, `كام يوم في الأسبوع` becomes hybrid days per week, and about 200 single words
+map the same way. The optional layer is the LLM rewrite, which only adds recall. Ranking then picks the document first,
+scoring each of the twelve documents from its own title and heading lines against the question's own words (idf-weighted,
+so `harassment` or `payday` counts and `get` or `days` does not), and only then orders sections inside the winning
+document; a heading match outweighs a body match, and the rewrite is a rounding term. The refusal gate is untouched by
+all of this and stays authoritative in one direction: a confident model cannot turn an uncovered question into an
+answer, and a full-coverage hit cannot be refused by a model that says "not found".
 
 The older handbook evaluation (`python -m evaluation.run_rag --split test`, 40 questions from `evaluation/data/qa.json`,
 2026-12-12) is kept and measured separately so the two corpora never mix:
@@ -291,7 +325,9 @@ rubric that no longer exists.
   audited as `access_denied` with reason `not_owner`. An employee is refused with 403.
 - **Login throttling**: failed attempts are counted per (email, client IP) in a sliding window (`LOGIN_MAX_ATTEMPTS`=10,
   `LOGIN_WINDOW_SECONDS`=300) and refused with 429 + `Retry-After`; a successful login clears the counter. Disabled when
-  `APP_ENV=test`. The limiter is in-process; a multi-worker deployment needs a shared store behind the same interface.
+  `APP_ENV=test`. The key is the client address, and `X-Forwarded-For` is only trusted when `TRUSTED_PROXY` is on, so a
+  client cannot mint a fresh counter by rotating that header. The limiter is in-process; a multi-worker deployment needs a
+  shared store behind the same interface.
 - **Masking**: see section 6. Personal data is only returned with `include_pii=true` (HR/admin) and that view is audited.
 - **Prompt-injection detection** (`app/ingest/injection.py`): deterministic rules (English and Arabic) over both the visible
   text and the hidden text layer of PDF/DOCX files. A CV with `possible_injection` or `hidden_text` can never be
@@ -310,9 +346,10 @@ rubric that no longer exists.
 
 | Command | What it measures | Output |
 |---|---|---|
-| `python -m evaluation.run_parse [--limit N]` | parser skill recall/precision against planted ground truth (needs a real LLM) | `evaluation/results/parse_latest.json` |
+| `python -m evaluation.run_parse [--limit N]` | parser skill recall/precision against planted ground truth, overall and per pool (needs a real LLM) | `evaluation/results/parse_latest.json` |
 | `python -m evaluation.run_rag [--split dev\|test]` | handbook retrieval and answers: hit@3, citation, key facts, answered, not-found, job top-1/3 | `evaluation/results/rag_<split>_<date>.json` |
 | `python -m evaluation.run_policy [--mode M] [--all-modes] [--save]` | policy assistant: answer, citation, refusal | `evaluation/results/policy_<date>.json` |
+| `python manage.py eval-policy` | policy Q&A on spoken Arabic and English paraphrases, plus the refusals | `evaluation/results/policy_paraphrases_<date>.json` |
 | `python -m evaluation.run_ranking [--split dev\|test]` | ranking cases passed | `evaluation/results/ranking_<split>_<date>.json` |
 | `python -m evaluation.run_bias [--no-mask]` | score change per protected attribute, rubric and naive reference control | `evaluation/results/bias_*.json` |
 | `python -m evaluation.run_mask_leak` | planted PII still visible after parsing and masking | `evaluation/results/mask_leak_latest.json` |
@@ -348,9 +385,11 @@ python manage.py api              # http://localhost:8000/
 comment that line out: the code default is `sqlite:///./dev.db` and everything works the same way, except that three
 PostgreSQL-only tests are skipped.
 
-`requirements.txt` is everything needed to run and test (FastAPI, uvicorn, SQLAlchemy, psycopg, pgvector, pydantic,
-PyJWT, bcrypt, pypdf, python-docx, pdfplumber, pillow, reportlab, langgraph, the OpenAI SDK used by the free provider
-presets, pytest). `requirements-ml.txt` adds the optional pieces (sentence-transformers for real embeddings, anthropic).
+`requirements.txt` is what the app needs to run (FastAPI, uvicorn, SQLAlchemy, psycopg, pgvector, pydantic, PyJWT,
+bcrypt, pypdf, python-docx, pdfplumber, pillow, langgraph, the OpenAI SDK used by the free provider presets). Pillow is
+there because pdfplumber depends on it. `requirements-dev.txt` adds the test and build tooling on top of that file
+(pytest, reportlab for the handbook PDF and the PDF test fixture), and it is what CI installs. `requirements-ml.txt` adds
+the optional pieces (sentence-transformers for real embeddings, anthropic).
 
 Environment variables (read by `app/config.py`; the common ones are also listed in `.env.example`):
 
@@ -366,6 +405,7 @@ Environment variables (read by `app/config.py`; the common ones are also listed 
 | `SEED_PASSWORD` | password given to every demo account | `ChangeMe123!` |
 | `LOGIN_MAX_ATTEMPTS` | failed logins allowed per IP+email inside the window | `10` |
 | `LOGIN_WINDOW_SECONDS` | sliding window for the throttle | `300` |
+| `TRUSTED_PROXY` | trust `X-Forwarded-For` for the client address, only behind a proxy you control | `0` |
 | `MAX_UPLOAD_MB` | largest CV accepted | `5` |
 | `UPLOAD_DIR` | where uploaded files are written | `uploads` |
 | `EMAIL_SENDER` | `console` (prints) or `gmail` (SMTP) | `console` |
@@ -423,8 +463,10 @@ Demo accounts, all with the password in `SEED_PASSWORD` (default `ChangeMe123!`)
 ## 12. Docker and docker-compose
 
 `Dockerfile`: `python:3.12-slim`, `pip install -r requirements.txt`, copy the repo, expose 8000, run
-`uvicorn app.main:app --host 0.0.0.0 --port 8000`. `.dockerignore` keeps `.env`, `.venv`, `dev.db`, `.git`, caches,
-`uploads` and `data/bias` out of the image; the 75 synthetic CVs are included so a container can parse them.
+`uvicorn app.main:app --host 0.0.0.0 --port 8000`. It installs the runtime requirements only, runs as the unprivileged
+user `app`, and declares a `HEALTHCHECK` on `/health`, so `docker ps` reports the container as healthy or not.
+`.dockerignore` keeps `.env`, `.venv`, `dev.db`, `.git`, caches, `uploads` and `data/bias` out of the image; the 75
+synthetic CVs are included so a container can parse them.
 
 `docker-compose.yml` has two services: `db` (`pgvector/pgvector:pg16`, password from `DB_PASSWORD`, a `pg_isready`
 healthcheck, `pgdata` volume) and `api` (build `.`, `env_file: .env`, `DATABASE_URL` pointing at `db`, waits for the
@@ -434,6 +476,13 @@ database to be healthy, publishes 8000, `uploads` volume).
 copy .env.example .env    # set DB_PASSWORD, JWT_SECRET, SEED_PASSWORD
 docker compose up --build
 ```
+
+**SQLite in a container needs a path the app user can write.** When the mount point does not exist in the image, Docker
+creates a fresh named volume root-owned, so `-e DATABASE_URL=sqlite:////data/dev.db -v mydata:/data` stops at start-up
+with `sqlite3.OperationalError: unable to open database file`. Mount the volume on `/srv/uploads`, which the Dockerfile
+creates and gives to the app user, and keep the file there:
+`-e DATABASE_URL=sqlite:////srv/uploads/dev.db -v tawzeefai_uploads:/srv/uploads`. The compose setup above is not
+affected: PostgreSQL initialises its own `pgdata` volume.
 
 CI's `docker-smoke` job does exactly this with a generated `.env`, waits for `/health`, seeds, logs in as HR and asserts a
 candidate is refused on `/hr/ping`.
@@ -534,7 +583,7 @@ python manage.py data          # dataset validation (also inside the suite)
 python scripts/secrets_scan.py # no committed secrets (also inside the suite and in CI)
 ```
 
-**518 tests collected: 516 passed, 2 skipped** (the two need a real PostgreSQL). What is covered:
+**528 tests collected: 526 passed, 2 skipped** (the two need a real PostgreSQL). What is covered:
 
 | Area | Tests | Examples |
 |---|---|---|
@@ -543,7 +592,7 @@ python scripts/secrets_scan.py # no committed secrets (also inside the suite and
 | scoring | 10 | skill credit, evidence quotes, breakdown, flags |
 | scheduling | 6 | atomic booking, double booking, past slots |
 | agents | 29 | the six agents (each schema, each fallback, each tool), the orchestrator's halt paths, the never-reject rule, status transitions, audit, the agent trace endpoint |
-| root | 200 | auth, RBAC, IDOR, security review, contracts, journey, metrics, hardening, data validation, LLM chain |
+| root | 202 | auth, RBAC, IDOR, security review, contracts, journey, metrics, hardening, data validation, LLM chain, the login-throttle key |
 
 CI (`.github/workflows/ci.yml`) runs two jobs: `test` (pgvector service, `validate_data.py`, `secrets_scan.py`, `pytest`)
 and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
@@ -559,7 +608,10 @@ and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
   come from the hashed bag-of-words vectors, so they are an honest lower bound for a real embedding model, not a
   measurement of one. The parser figure in `evaluation/results/parse_latest.json` (0.998 skill recall and precision over
   72 CVs) came from a real Groq run on 2026-11-28, which is why `python -m evaluation.run_parse` refuses to run under the
-  fake provider. The result files do not record their provider, so check the date against `docs/PROJECT_STATE.md`.
+  fake provider. Split by pool, that run scored 0.995 on the 30 test CVs, 1.000 on the 24 dev CVs the prompt was tuned on,
+  and 1.000 on the 18 edge CVs, whose years error is the highest of the three (0.44 years, as expected for career changers
+  and fresh graduates); `run_parse` now writes that split itself. The result files do not record their provider, so check
+  the date against `docs/PROJECT_STATE.md`.
 - **Live Gmail send is unverified.** The Gmail sender is implemented behind the same interface as the console sender; a
   real send needs a Google app password.
 - **The six agents have now run on a real model, but their answer quality is not measured.** The whole pipeline ran
@@ -571,6 +623,14 @@ and `docker-smoke` (compose build, health wait, seed, login, RBAC check).
   how you see the model answered.
 - **Cost figures are estimates** (tokens from characters, a price constant in `evaluation/run_cost.py`).
 - **Login throttling is in-process**: several workers each keep their own counters.
+- **The access token lives in `localStorage`.** The browser keeps the bearer token there, so any script that gets into the
+  page can read it. The UI escapes every server string it renders, which is what keeps that a theoretical risk here
+  rather than an open hole. A deployment that needs more should move the token to `sessionStorage`, shorten
+  `JWT_EXPIRE_MINUTES`, or put the API behind an `HttpOnly` cookie with a CSRF token.
+- **Two endpoints are sized for a demo, not a queue.** `GET /hr/applications` takes `limit` but no `offset`, so there is
+  no page two, and `GET /hr/jobs/{job_id}/ranking` rescores every application of that job on every request instead of
+  reading the stored `Score` rows. With 75 CVs and one HR user both are fine; a real posting would need pagination and a
+  cached score.
 - The demo company and every CV are synthetic; do not add real personal data to `data/`.
 
 ## 16. Demo walkthrough

@@ -7,6 +7,7 @@ A deterministic answerability gate decides found / not found BEFORE any LLM is i
 it can never turn a not-found into a found. Without a real LLM the answer is the best matching sentence(s) of the handbook.
 """
 import re
+from dataclasses import replace
 
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -16,7 +17,7 @@ from app.db import SessionLocal
 from app.llm import LLMError, get_llm
 from app.models import Job
 from app.rag.index import SENTENCE_SPLIT
-from app.rag.retrieve import Hit, _chunk_stems, _real_llm_configured, candidate_chunks, retrieve
+from app.rag.retrieve import Hit, _chunk_stems, _real_llm_configured, candidate_chunks, expand_question, retrieve
 from app.rag.text import analyze_query, is_arabic, stems, wants_number
 
 POLICY_DOC_TYPES = {"policy"}
@@ -143,21 +144,55 @@ def _sources(chosen: list[tuple[str, Hit]]) -> list[Source]:
 def _llm_answer(question: str, hits: list[Hit]) -> GroundedAnswer | None:
     context = "\n".join(f"[{i + 1}] ({h.chunk.section}, page {h.chunk.page}) {h.chunk.content}" for i, h in enumerate(hits[:4]))
     system = ("You answer HR questions using ONLY the numbered context. Answer in the language of the question, briefly. "
-              "If the context does not contain the answer, return found=false. Never use outside knowledge.")
+              "When the context gives the answer as a table or in tiers, answer with the relevant rows or tiers instead of "
+              "returning found=false: leave entitlement by years of service is an answer even when the question does not say "
+              "how many years the employee has, and a table of limits is an answer for \"what is the limit\". Return "
+              "found=false only when the context does not cover the question's topic at all. Keep numbers and units exactly as "
+              "the context writes them: write \"24 working days\", not \"24 days\", and keep the label of the row or tier "
+              "you took the number from. Never use outside knowledge.")
     try:
         return get_llm().complete_json(system, f"Context:\n{context}\n\nQuestion: {question}", GroundedAnswer, max_tokens=300)
     except LLMError:
         return None
 
 
+def coverage_of(groups: list[set[str]], hit: Hit) -> float:
+    """Share of the question's own words that this chunk contains, measured the way retrieval measures it."""
+    return (sum(1 for g in groups if g & hit.stems) / len(groups)) if groups else 0.0
+
+
+def with_own_coverage(hits: list[Hit], groups: list[set[str]]) -> list[Hit]:
+    """The same hits with coverage recomputed against the question's own words.
+
+    Retrieval searched with the rewrite included, so its coverage is measured against the expanded word set. The gate
+    has to judge the question as asked, otherwise a synonym the model added dilutes the score and a covered question is
+    refused for having more words.
+    """
+    return [replace(hit, coverage=coverage_of(groups, hit)) for hit in hits]
+
+
+def fully_covered(hits: list[Hit]) -> bool:
+    """True when one of the top chunks contains every term of the question (coverage 1.0).
+
+    That is the case where the corpus demonstrably covers the question, so a model answering "not found" is contradicting
+    the retrieval rather than the policy: the deterministic extraction is the answer, and refusing would be the bug.
+    """
+    return bool(hits) and max(h.coverage for h in hits[:3]) >= 1.0
+
+
 def answer_from_hits(question: str, hits: list[Hit], known: set[str], *, coverage_min: float = COVERAGE_MIN,
                      not_found: dict | None = None, use_llm: bool = True,
                      known_df: dict[str, int] | None = None) -> PolicyAnswer:
     lang = "ar" if is_arabic(question) else "en"
-    _, groups = analyze_query(question)
-    if asks_about_an_unknown_topic(groups, known_df):
+    _, own_words = analyze_query(question)
+    _, groups = expand_question(question)  # the same words retrieval searched with, rewrite included
+    # The gate reads the question's OWN words: a synonym the model added must not make a topic the corpus never mentions
+    # look covered ("company car" rewritten to "vehicle allowance" still has to be refused), and must not dilute the
+    # coverage of a question the corpus does cover.
+    if asks_about_an_unknown_topic(own_words, known_df):
         return PolicyAnswer(answer=(not_found or NOT_FOUND)[lang], sources=[], found=False)
-    if not is_answerable(groups, hits, known, coverage_min=coverage_min):
+    hits = with_own_coverage(hits, own_words)
+    if not is_answerable(own_words, hits, known, coverage_min=coverage_min):
         return PolicyAnswer(answer=(not_found or NOT_FOUND)[lang], sources=[], found=False)
     chosen = _best_sentences(groups, hits, numeric=wants_number(question))
     if not chosen:
@@ -166,9 +201,12 @@ def answer_from_hits(question: str, hits: list[Hit], known: set[str], *, coverag
     if use_llm and _real_llm_configured():
         generated = _llm_answer(question, hits)
         if generated is not None:
-            if not generated.found:
+            if generated.found:
+                text = generated.answer or text
+            elif not fully_covered(hits):
+                # the model and the gate agree that the context does not answer this
                 return PolicyAnswer(answer=(not_found or NOT_FOUND)[lang], sources=[], found=False)
-            text = generated.answer or text
+            # otherwise the top chunk holds every question term: keep the deterministic extraction instead of a refusal
     return PolicyAnswer(answer=text, sources=_sources(chosen), found=True)
 
 

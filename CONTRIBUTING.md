@@ -1,5 +1,8 @@
 # Working agreement
 
+> Historical. The module branches below were merged into `main` in December 2026; the agreement is kept as the record of
+> how the team worked.
+
 1. One branch per module: `feature/ingest`, `feature/scoring`, `feature/rag`, `feature/scheduling`. `main` is protected.
 2. Open a PR using the template; paste the measured done-criteria (numbers, not "works").
 3. A PR is merged only when CI is green and the foundation owner approved it.

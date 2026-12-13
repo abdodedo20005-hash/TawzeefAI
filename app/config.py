@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # Login throttling (failed attempts only; disabled when APP_ENV=test so the suite can log in freely)
     login_max_attempts: int = 10
     login_window_seconds: int = 300
+    # Trust the X-Forwarded-For header for the client address. Only set this behind a reverse proxy you control:
+    # any client can send that header, so trusting it directly lets a password guesser mint a fresh counter per attempt.
+    trusted_proxy: bool = False
 
     # How a booking confirmation is delivered: console (prints) | gmail (SMTP with GMAIL_* settings)
     email_sender: str = "console"

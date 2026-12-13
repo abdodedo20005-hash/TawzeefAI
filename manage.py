@@ -8,6 +8,7 @@
   index         (re)build the RAG search index
   agents        run the six-agent pipeline on sample CVs (no key needed)
   status        show branch, changes, tests, data and roadmap
+  eval-policy   run the policy paraphrase evaluation (AR+EN, all 12 documents)
 """
 import subprocess
 import sys
@@ -25,6 +26,7 @@ CMDS = {
     "index": [sys.executable, "-m", "app.rag.index"],
     "agents": [sys.executable, "-m", "scripts.agents_demo"],
     "status": [sys.executable, "scripts/project_status.py"],
+    "eval-policy": [sys.executable, "-m", "evaluation.run_policy_paraphrases"],
 }
 
 HINTS = {

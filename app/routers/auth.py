@@ -19,8 +19,16 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _client_key(email: str, request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
+    """The throttle key: the email plus the client address.
+
+    The socket address is the truth unless TRUSTED_PROXY is on, because X-Forwarded-For is written by the caller and a
+    rotating value would give every attempt its own counter.
+    """
+    ip = request.client.host if request.client else "unknown"
+    if settings.trusted_proxy:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            ip = forwarded.split(",")[0].strip() or ip
     return f"{email}|{ip}"
 
 

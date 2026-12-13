@@ -1,9 +1,3 @@
-# Installed later by the module owners (Checkpoint 2). Not needed for the foundation.
-sentence-transformers      # C + B: real embeddings (set FAKE_EMBEDDINGS=false)
-anthropic                  # LLM_PROVIDER=anthropic
-# openai moved to requirements.txt: the groq/gemini presets need it at runtime
-pypdf
-python-docx
-pdfplumber                 # A: PDF text extraction; also used by scripts/build_qa.py
-langgraph                  # D: orchestrator (Checkpoint 3)
-reportlab                  # C: builds the handbook PDF
+# Optional pieces the default pipeline never needs.
+sentence-transformers      # real embeddings for the RAG index and the semantic skill fallback (set FAKE_EMBEDDINGS=false)
+anthropic                  # LLM_PROVIDER=anthropic instead of the free OpenAI-compatible chain

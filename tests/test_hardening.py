@@ -121,6 +121,40 @@ def test_throttling_does_not_block_a_correct_password_below_the_limit(client, mo
         limiter.clear()
 
 
+def test_a_spoofed_forwarded_for_header_cannot_reset_the_throttle(client, monkeypatch):
+    """Without TRUSTED_PROXY the key is the socket address, so rotating X-Forwarded-For buys nothing."""
+    monkeypatch.setattr(settings, "app_env", "dev")
+    monkeypatch.setattr(settings, "trusted_proxy", False)
+    limiter.clear()
+    try:
+        for attempt in range(settings.login_max_attempts):
+            failed = client.post("/auth/login", data={"username": "hr@tawzeef.example.com", "password": "wrong"},
+                                 headers={"X-Forwarded-For": f"10.0.0.{attempt}"})
+            assert failed.status_code == 401
+        blocked = client.post("/auth/login", data={"username": "hr@tawzeef.example.com", "password": PASSWORD},
+                              headers={"X-Forwarded-For": "10.0.0.250"})
+        assert blocked.status_code == 429
+    finally:
+        limiter.clear()
+
+
+def test_a_trusted_proxy_keeps_one_counter_per_client(client, monkeypatch):
+    """With TRUSTED_PROXY on, the forwarded address is the key, so one noisy client cannot block another."""
+    monkeypatch.setattr(settings, "app_env", "dev")
+    monkeypatch.setattr(settings, "trusted_proxy", True)
+    limiter.clear()
+    try:
+        for _ in range(settings.login_max_attempts):
+            client.post("/auth/login", data={"username": "hr@tawzeef.example.com", "password": "wrong"},
+                        headers={"X-Forwarded-For": "203.0.113.7"})
+        assert client.post("/auth/login", data={"username": "hr@tawzeef.example.com", "password": PASSWORD},
+                           headers={"X-Forwarded-For": "203.0.113.7"}).status_code == 429
+        assert client.post("/auth/login", data={"username": "hr@tawzeef.example.com", "password": PASSWORD},
+                           headers={"X-Forwarded-For": "203.0.113.8"}).status_code == 200
+    finally:
+        limiter.clear()
+
+
 # ------------------------------------------------------------------ metrics, scores, admin
 def test_metrics_endpoint_is_hr_only_and_has_every_block(client, login):
     assert client.get("/hr/metrics", headers=login("candidate1")).status_code == 403

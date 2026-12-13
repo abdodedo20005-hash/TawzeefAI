@@ -56,3 +56,5 @@ Last refreshed: 2026-12-12. Run `python manage.py status` for the live picture.
   `GET /applications/{id}/agents` for HR. See README section 5 and `docs/MULTI_AGENT.md`.
 - 2026-12-12: two fixes: chat answer ordering in `ui/app.js` and job-question matching in `app/rag`.
 - 2026-12-12: suite re-run on SQLite: 518 collected, 516 passed, 2 skipped.
+- 2026-12-12: the login throttle keys on the socket address unless TRUSTED_PROXY is on, with two tests; the suite is now
+  520 collected, 518 passed, 2 skipped.

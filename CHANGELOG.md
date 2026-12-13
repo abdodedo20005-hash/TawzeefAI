@@ -2,7 +2,7 @@
 
 Newest first. Versions follow the app version in `app/main.py`.
 
-## 0.4.0 - 2026-12-09
+## 0.4.0 - 2026-12-12
 
 ### The screening step is a real multi-agent system
 - `app/agents/` now holds five specialist agents, each with its own role, its own system prompt (`prompts.py`), its own

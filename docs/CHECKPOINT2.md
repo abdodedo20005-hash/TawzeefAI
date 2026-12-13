@@ -1,5 +1,8 @@
 # Checkpoint 2: the four modules (Nov 8 to Nov 18)
 
+> Historical. This describes how the four modules were split in November 2026. Every spec it mentions now passes, no
+> `NOT_YET` marker is left, and the branches below are merged; the file is kept as the record of that checkpoint.
+
 How everyone works
 1. `git checkout -b feature/<module>` and work ONLY inside your package.
 2. Your target is an executable spec in `tests/<module>/`. It is marked `xfail(strict=True)` today. Implement your

@@ -23,6 +23,13 @@ from app.rag.text import analyze_query, is_arabic, stems
 log = logging.getLogger("tawzeef.rag")
 MODES = ("vector", "hybrid", "hybrid_filter", "hybrid_filter_rerank")
 RRF_K = 60
+# re-ranker weights: the question's own words outrank the model's rewrite, and a heading match counts for more than body
+W_FLAT = 0.02     # plain share of the question's words in the chunk: keeps short questions from over-weighting one word
+W_OWN = 0.25      # idf-weighted share of the question's own words in the chunk
+W_REWRITE = 0.02  # the same for the LLM rewrite: recall only
+W_TITLE = 0.30    # idf-weighted share of the question's own words in the section heading
+W_DOC = 0.12      # how strongly this chunk's document carries the question's own words
+DOC_MIN = 0.34    # below this the document score is too weak to steer: rank globally instead
 _REWRITES: dict[str, str] = {}
 
 
@@ -33,6 +40,7 @@ class Hit:
     vector: float = 0.0
     bm25: float = 0.0
     coverage: float = 0.0
+    intent: float = 0.0
     stems: set[str] = field(default_factory=set)
 
 
@@ -41,18 +49,68 @@ def _real_llm_configured() -> bool:
 
 
 def rewrite_query(question: str) -> str:
-    """Optional: an Arabic question is translated to English keywords by the LLM (only when a real LLM is configured)."""
-    if not (is_arabic(question) and _real_llm_configured()):
+    """English search keywords for the question's meaning, from the LLM (only when a real LLM is configured).
+
+    Every question goes through this, not only Arabic ones: an employee types "how many days off do I get", and the
+    corpus says "annual leave entitlement". The rewrite supplies the words the policy uses, so retrieval and the
+    answerability gate work on the meaning rather than the exact wording. Cached per question, and empty without a model.
+    """
+    if not _real_llm_configured():
         return ""
     if question not in _REWRITES:
         try:
             _REWRITES[question] = get_llm().complete_text(
-                "Translate the user's HR question into short English search keywords (max 12 words). Output only the keywords.",
+                "Rewrite the HR question as short English search keywords and synonyms, the words a company policy "
+                "would use, max 12 words. No punctuation, no explanation, keywords only.",
                 question, max_tokens=60).strip()
         except LLMError as exc:
             log.warning("query rewrite skipped: %s", str(exc)[:100])
             _REWRITES[question] = ""
     return _REWRITES[question]
+
+
+def expand_question(question: str) -> tuple[str, list[set[str]]]:
+    """(text to search with, question groups), both including the rewrite when a model supplies one.
+
+    Retrieval and the answerability gate must see the same groups, otherwise a hit's coverage is measured against one
+    set of words and judged against another.
+    """
+    expanded, groups = analyze_query(question)
+    extra = rewrite_query(question)
+    if extra:
+        expanded = f"{expanded} {extra}"
+        groups = groups + [{s} for s in stems(extra, ascii_only=True)]
+    return expanded, groups
+
+
+def _weighted_share(groups: list[set[str]], present: set[str], idf_of) -> float:
+    """Share of the question found in a chunk, weighting each word group by how rare it is.
+
+    A rare word carries the subject ("harassment", "payday", "grievance"); a common one ("get", "days", "how") carries
+    almost nothing. Flat coverage counts them the same, which is how the wrong document used to win when several
+    documents shared the common words.
+    """
+    if not groups:
+        return 0.0
+    weights = [max((idf_of(s) for s in g), default=0.0) for g in groups]
+    total = sum(weights)
+    if total <= 0:
+        return 0.0
+    return sum(w for g, w in zip(groups, weights) if g & present) / total
+
+
+def _document_scores(chunks: list, own_groups: list[set[str]], idf_of) -> dict[str, float]:
+    """Score each document from its title and heading lines, against the question's own words.
+
+    A document is chosen before any section inside it is ranked: "annual bonus" belongs to the document whose headings
+    are about pay and bonus, not to the one whose only heading on the subject is "Bonus on leaving". Headings are the
+    document's own statement of what it covers, so they carry more per word than body text.
+    """
+    profiles: dict[str, set[str]] = {}
+    for c in chunks:
+        profile = profiles.setdefault(c.doc_name, set())
+        profile |= set(stems(f"{c.doc_name} {c.section or ''}", ascii_only=True))
+    return {doc: _weighted_share(own_groups, profile, idf_of) for doc, profile in profiles.items()}
 
 
 def _cosine(a, b) -> float:
@@ -103,14 +161,22 @@ def retrieve(db: Session, query: str, *, doc_types: set[str] | None = None, job_
     chunks = candidate_chunks(db, doc_types if filtered else None, job_id if filtered else None)
     if not chunks:
         return []
-    expanded, groups = analyze_query(query)
+    expanded, groups = expand_question(query)
+    # the question's own words decide the ranking; the rewrite only adds recall, so a model that paraphrases into the
+    # wrong document cannot drag the answer there
+    own_groups = analyze_query(query)[1]
     extra = rewrite_query(query)
-    if extra:
-        expanded = f"{expanded} {extra}"
-        groups = groups + [{s} for s in stems(extra, ascii_only=True)]
+    rewrite_groups = [{s} for s in stems(extra, ascii_only=True)] if extra else []
     q_stems = list(dict.fromkeys(s for g in groups for s in sorted(g)))
     q_vec = embed([expanded])[0]
     chunk_stems = [_chunk_stems(c) for c in chunks]
+    df: dict[str, int] = {}
+    for cs in chunk_stems:
+        for term in set(cs):
+            df[term] = df.get(term, 0) + 1
+
+    def idf_of(term: str) -> float:
+        return math.log(1 + n / (1 + df.get(term, 0)))
     vec = [_cosine(q_vec, c.embedding) if c.embedding is not None else 0.0 for c in chunks]
     bm = _bm25(q_stems, chunk_stems)
     n = len(chunks)
@@ -121,18 +187,24 @@ def retrieve(db: Session, query: str, *, doc_types: set[str] | None = None, job_
         rrf[i] += 1 / (RRF_K + rank + 1)
     for rank, i in enumerate(bm_rank[:30]):
         rrf[i] += 1 / (RRF_K + rank + 1)
+    doc_scores = _document_scores(chunks, own_groups, idf_of) if mode == "hybrid_filter_rerank" else {}
+    if doc_scores and max(doc_scores.values()) < DOC_MIN:
+        doc_scores = {}  # no document clearly owns the question: rank globally, do not force one
     hits = []
     for i, c in enumerate(chunks):
         s = set(chunk_stems[i])
         section_stems = set(stems(c.section or "", ascii_only=True))
         coverage = (sum(1 for g in groups if g & s) / len(groups)) if groups else 0.0
-        title = (sum(1 for g in groups if g & section_stems) / len(groups)) if groups else 0.0
+        own_coverage = _weighted_share(own_groups, s, idf_of)
+        rewrite_coverage = _weighted_share(rewrite_groups, s, idf_of)
+        title = _weighted_share(own_groups, section_stems, idf_of)
         if mode == "vector":
             score = vec[i]
         elif mode == "hybrid_filter_rerank":
-            score = rrf[i] + 0.04 * coverage + 0.03 * title
+            score = (rrf[i] + W_FLAT * coverage + W_OWN * own_coverage + W_REWRITE * rewrite_coverage
+                     + W_TITLE * title + W_DOC * doc_scores.get(c.doc_name, 0.0))
         else:
             score = rrf[i]
-        hits.append(Hit(c, score, vec[i], bm[i], coverage, s))
+        hits.append(Hit(c, score, vec[i], bm[i], coverage, own_coverage, s))
     hits.sort(key=lambda h: (-h.score, h.chunk.id))
     return hits[:k]

@@ -4,9 +4,13 @@ from pathlib import Path
 
 import pytest
 
+import app.rag.answer as answer_module
 from app.contracts import answer_policy
 from app.db import SessionLocal
-from app.rag.answer import answer_handbook, answer_job_question, rank_jobs
+from app.llm import FakeLLM, set_llm
+from app.rag.answer import (answer_from_hits, answer_handbook, answer_job_question, collection_df, collection_stems,
+                            fully_covered, rank_jobs)
+from app.rag.retrieve import retrieve
 
 ROOT = Path(__file__).resolve().parents[2]
 QA = json.loads((ROOT / "evaluation/data/qa.json").read_text(encoding="utf-8"))
@@ -56,3 +60,54 @@ def test_asking_about_jobs_without_naming_one_names_the_best_match(indexed):
 @pytest.mark.parametrize("question", ["", "؟؟؟", "asdf qwer zxcv"])
 def test_nonsense_never_produces_a_made_up_answer(indexed, question):
     assert answer_policy(question).found is False
+
+
+# ------------------------------------------------------------------ a table is an answer, not a refusal
+def _hits_and_vocabulary(question: str):
+    with SessionLocal() as db:
+        hits = retrieve(db, question, doc_types={"policy"}, k=5)
+        known = collection_stems(db, {"policy"}, None)
+        known_df = collection_df(db, {"policy"}, None)
+    return hits, known, known_df
+
+
+def test_a_tiered_table_answer_survives_a_model_that_says_not_found(indexed, monkeypatch):
+    """The top chunk holds every question term, so a model answering found=false is contradicting the retrieval."""
+    question = "How many annual leave days do I get?"
+    hits, known, known_df = _hits_and_vocabulary(question)
+    assert fully_covered(hits)
+    monkeypatch.setattr(answer_module, "_real_llm_configured", lambda: True)
+    set_llm(FakeLLM({"GroundedAnswer": {"found": False, "answer": ""}}))
+    answer = answer_from_hits(question, hits, known, known_df=known_df)
+    assert answer.found
+    assert all(fact in answer.answer for fact in ("21 working days", "24 working days", "27 working days"))
+    assert answer.sources and answer.sources[0].doc == "02-leave-and-attendance.md"
+
+
+def test_the_same_leave_question_in_arabic_answers_with_the_same_tiers(indexed, monkeypatch):
+    question = "كام يوم اجازة سنوية؟"
+    hits, known, known_df = _hits_and_vocabulary(question)
+    monkeypatch.setattr(answer_module, "_real_llm_configured", lambda: True)
+    set_llm(FakeLLM({"GroundedAnswer": {"found": False, "answer": ""}}))
+    answer = answer_from_hits(question, hits, known, known_df=known_df)
+    assert answer.found and "24 working days" in answer.answer
+
+
+def test_a_model_answer_still_wins_when_it_answers(indexed, monkeypatch):
+    question = "How many annual leave days do I get?"
+    hits, known, known_df = _hits_and_vocabulary(question)
+    monkeypatch.setattr(answer_module, "_real_llm_configured", lambda: True)
+    set_llm(FakeLLM({"GroundedAnswer": {"found": True, "answer": "Twenty-one to twenty-seven days, by service."}}))
+    answer = answer_from_hits(question, hits, known, known_df=known_df)
+    assert answer.found and answer.answer == "Twenty-one to twenty-seven days, by service."
+
+
+def test_a_topic_the_policy_never_covers_is_refused_even_when_the_model_answers(indexed, monkeypatch):
+    """The gate is authoritative: a confident model cannot turn an uncovered question into an answer."""
+    question = "Do you offer a company car scheme?"
+    hits, known, known_df = _hits_and_vocabulary(question)
+    assert not fully_covered(hits)
+    monkeypatch.setattr(answer_module, "_real_llm_configured", lambda: True)
+    set_llm(FakeLLM({"GroundedAnswer": {"found": True, "answer": "Yes, a company car for every employee."}}))
+    answer = answer_from_hits(question, hits, known, known_df=known_df)
+    assert not answer.found and answer.sources == [] and "contact HR" in answer.answer
